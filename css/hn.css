@@ -117,7 +117,7 @@ figcaption a{color:inherit}
 
 /* ---------- lábléc ---------- */
 .lab{padding:var(--tavol) var(--szel) 36px}
-.lab .lab-mondat{font:400 clamp(36px,5vw,84px)/1.08 var(--d);max-width:15ch;margin-bottom:clamp(56px,9vh,110px)}
+.lab .lab-mondat{font:400 clamp(30px,4vw,68px)/1.12 var(--d);max-width:none;text-wrap:balance;margin-bottom:clamp(56px,9vh,110px)}
 .lab .lab-mondat em{font-style:italic;color:var(--akc)}
 .lab-racs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px var(--koz)}
 .lab-racs h2{font:600 14px/1.3 var(--t);letter-spacing:.03em;color:var(--ink2);margin-bottom:12px}
@@ -361,7 +361,8 @@ figcaption a{color:inherit}
 .p-kor .kutyaval dl{margin:28px 0 0}
 .p-kor .kutyaval dt{font-weight:600;margin-top:16px}
 .p-kor .kutyaval dd{margin:4px 0 0;color:var(--ink2)}
-.p-kor .meres{grid-column:2/12;padding-bottom:var(--tavol);font-size:14px;color:var(--ink2)}
+.p-kor div.perc-sor:last-of-type{padding-bottom:clamp(24px,3.5vh,40px)}
+.p-kor .perc-megj{grid-column:4/10;margin:0 0 var(--tavol);font-size:14px;line-height:1.5;color:var(--ink2)}
 
 /* ================= FOGLALTSÁG ================= */
 .p-fog .hos{min-height:100svh;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:1fr auto;column-gap:var(--koz);padding:calc(var(--nav) + clamp(24px,5vh,64px)) var(--szel) clamp(32px,7vh,80px)}
