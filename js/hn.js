@@ -230,20 +230,22 @@
       var lapok = sec.querySelector('.lapok'), mob = sec.querySelector('.mob-szalagok');
       if (!lapok) return;
       if (mqMob.matches && !mob) {
-        var gombok = [].slice.call(lapok.querySelectorAll('.kep'));
+        /* a fejezet kiemelt képe nem kerül szalagba: teljes szélességben a szalagok előtt áll */
+        var gombok = [].slice.call(lapok.querySelectorAll('.kep:not(.kiemelt-kep)'));
         gombok.forEach(function (b) { b.__hely = b.parentNode; b.__utana = b.nextSibling; });
         sec.__gombok = gombok;
-        var f = gombok.filter(function (b) { return +b.getAttribute('data-a') >= 1; });
+        var f = gombok.filter(function (b) { var x = +b.getAttribute('data-a'); return x >= 1 && x <= 2.2; });
+        var pn = gombok.filter(function (b) { return +b.getAttribute('data-a') > 2.2; });
         var a = gombok.filter(function (b) { return +b.getAttribute('data-a') < 1; });
         mob = d.createElement('div'); mob.className = 'mob-szalagok';
         var minta = sec.querySelector('.lapozo');
-        [['fekvo', f], ['allo', a]].forEach(function (par) {
+        [['fekvo', f], ['allo', a], ['pano', pn]].forEach(function (par) {
           if (!par[1].length) return;
           var sz = d.createElement('div'); sz.className = 'szalag ' + par[0];
           sz.style.setProperty('--maxa', Math.max.apply(null, par[1].map(function (b) { return +b.getAttribute('data-a'); })));
           par[1].forEach(function (b) { sz.appendChild(b); });
           mob.appendChild(sz);
-          if (minta && par[1].length > 1) { var lp = minta.cloneNode(true); mob.appendChild(lp); }
+          if (minta && par[1].length > 1 && par[0] !== 'pano') { var lp = minta.cloneNode(true); mob.appendChild(lp); }
         });
         lapok.parentNode.insertBefore(mob, lapok.nextSibling);
         sec.classList.add('mob');
