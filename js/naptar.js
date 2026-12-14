@@ -23,6 +23,7 @@
   function kulonb(a, b) { var x = bont(a), y = bont(b); return Math.round((Date.UTC(y.y, y.m, y.n) - Date.UTC(x.y, x.m, x.n)) / 864e5); }
   function honapNap(y, m) { return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); }
   function rovid(s) { var b = bont(s); return HON[b.m] + ' ' + b.n + '.'; }
+  function nagy(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
   function hosszu(s) { var b = bont(s); return b.y + '. ' + HON[b.m] + ' ' + b.n + '., ' + NAPT[hetnap(s)]; }
 
   var most = new Date();
@@ -176,9 +177,9 @@
   function okSzoveg(s) {
     var a = allapot(s);
     if (a === 'mult') return 'Elmúlt napra nem lehet foglalni.';
-    if (a === 'erkezes') return rovid(s) + ' nem lehet az érkezés napja: aznap 14:00-tól más vendég érkezik.';
-    if (a === 'foglalt' || a === 'csere') return rovid(s) + ' foglalt, erre a napra nem érkezhetsz.';
-    return rovid(s) + ' nem választható.';
+    if (a === 'erkezes') return nagy(rovid(s)) + ' nem lehet az érkezés napja: aznap 14:00-tól más vendég érkezik.';
+    if (a === 'foglalt' || a === 'csere') return nagy(rovid(s)) + ' foglalt, erre a napra nem érkezhetsz.';
+    return nagy(rovid(s)) + ' nem választható.';
   }
   function valaszt(s, billBol) {
     var a = allapot(s);
@@ -186,7 +187,7 @@
     if (!erk || tav || s <= erk) {
       if (!erkezhet(s)) { uzen(okSzoveg(s)); return; }
       erk = s; tav = null; elo = null;
-      uzen('Érkezés: ' + rovid(s) + '. Most válaszd ki a távozás napját.');
+      uzen('Érkezés: ' + rovid(s) + ' Most válaszd ki a távozás napját.');
     } else {
       var u = utkozes(erk, s);
       if (u) { uzen('Ez az időszak nem választható: ' + rovid(u) + ' éjszakája foglalt. Válassz korábbi távozást, vagy másik érkezést.'); return; }
