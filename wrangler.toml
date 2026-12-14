@@ -1,0 +1,14 @@
+# HappyNest Vendégház · Cloudflare Pages (statikus oldal + Functions + D1).
+# A változók titokként mennek a Pages projektre (npx wrangler pages secret put <NÉV> --project-name happynest),
+# ezért itt nincs [vars] blokk: egy üres [vars] a felületen megadott értékeket is felülírná.
+# Telepítés mindig a projekt gyökeréből (a wrangler a munkakönyvtár functions/ mappáját tölti fel).
+name = "happynest"
+pages_build_output_dir = "."
+compatibility_date = "2026-10-19"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "happynest-foglalo"
+# Élesítéskor: npx wrangler d1 create happynest-foglalo, és az ott kapott azonosító ide kerül.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

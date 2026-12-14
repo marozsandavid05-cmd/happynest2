@@ -1,3 +1,6 @@
 ekezet-jelentes.json
 *.py
 Thumbs.db
+.dev.vars
+.wrangler/
+node_modules/

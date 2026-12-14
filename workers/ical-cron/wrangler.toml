@@ -1,0 +1,18 @@
+# HappyNest · óránkénti ütemező (iCal-import, Google Naptár újrapróbálás, levélküldés).
+# Telepítés csak az élesítéskor, a README-FOGLALO.md szerint (ebben a mappában: npx wrangler deploy).
+name = "happynest-cron"
+main = "src/index.js"
+compatibility_date = "2026-10-19"
+workers_dev = false
+
+[triggers]
+crons = ["7 * * * *"]
+
+[vars]
+# A foglaló éles címe, perjel nélkül. Saját domain felvétele után arra kell átírni és újra telepíteni.
+FOGLALO_URL = "https://happynest-30p.pages.dev"
+
+[observability]
+enabled = true
+
+# CRON_SECRET: secret, NEM ide kerül:  npx wrangler secret put CRON_SECRET

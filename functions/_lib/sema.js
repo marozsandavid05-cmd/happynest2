@@ -1,0 +1,36 @@
+// Adatbázis-séma. Ugyanez a szöveg a migrations/0001_alap.sql fájlban (a tests/sema.test.mjs összeveti).
+// A sema() minden isolate-ban egyszer lefuttatja (CREATE ... IF NOT EXISTS, a meglévő adatot nem bántja),
+// így a helyi és az új éles adatbázis a migráció kézi futtatása nélkül is működik.
+//
+// Az `ejszakak` tábla védi a fő szabályt az adatbázis szintjén: egy éjszakát csak egy visszaigazolt
+// foglalás vagy egy lezárás foglalhat (elsődleges kulcs), így két admin-művelet sem foglalhatja kétszer
+// ugyanazt az éjszakát. A foglalás és a hozzá tartozó éjszaka-sorok egy batch-ben (tranzakcióban) íródnak.
+
+export const SEMA = [
+  `CREATE TABLE IF NOT EXISTS beallitasok (kulcs TEXT PRIMARY KEY, ertek TEXT NOT NULL, modositva INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS titkok (nev TEXT PRIMARY KEY, ertek TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS keresek (id TEXT PRIMARY KEY, nev TEXT NOT NULL, email TEXT NOT NULL, telefon TEXT NOT NULL, erkezes TEXT NOT NULL, tavozas TEXT NOT NULL, felnott INTEGER NOT NULL CHECK (felnott BETWEEN 1 AND 8), gyerek INTEGER NOT NULL DEFAULT 0 CHECK (gyerek BETWEEN 0 AND 7), kutya INTEGER NOT NULL DEFAULT 0 CHECK (kutya IN (0, 1)), uzenet TEXT NOT NULL DEFAULT '', allapot TEXT NOT NULL DEFAULT 'fuggo' CHECK (allapot IN ('fuggo', 'visszaigazolt', 'elutasitott')), elutasitas_oka TEXT, letrehozva INTEGER NOT NULL, modositva INTEGER NOT NULL, torolve_at INTEGER, CHECK (erkezes < tavozas))`,
+  `CREATE INDEX IF NOT EXISTS keresek_lista ON keresek (torolve_at, allapot, erkezes)`,
+  `CREATE TABLE IF NOT EXISTS foglalasok (id TEXT PRIMARY KEY, nev TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', erkezes TEXT NOT NULL, tavozas TEXT NOT NULL, felnott INTEGER, gyerek INTEGER, kutya INTEGER NOT NULL DEFAULT 0, megjegyzes TEXT NOT NULL DEFAULT '', forras TEXT NOT NULL CHECK (forras IN ('keres', 'kezi')), keres_id TEXT, letrehozva INTEGER NOT NULL, modositva INTEGER NOT NULL, torolve_at INTEGER, CHECK (erkezes < tavozas))`,
+  `CREATE INDEX IF NOT EXISTS foglalasok_idoszak ON foglalasok (torolve_at, tavozas, erkezes)`,
+  `CREATE TABLE IF NOT EXISTS lezarasok (id TEXT PRIMARY KEY, tol TEXT NOT NULL, ig TEXT NOT NULL, ok TEXT NOT NULL DEFAULT '', letrehozva INTEGER NOT NULL, torolve_at INTEGER, CHECK (tol <= ig))`,
+  `CREATE INDEX IF NOT EXISTS lezarasok_idoszak ON lezarasok (torolve_at, ig, tol)`,
+  `CREATE TABLE IF NOT EXISTS ejszakak (ejszaka TEXT PRIMARY KEY, forras TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS ejszakak_forras ON ejszakak (forras)`,
+  `CREATE TABLE IF NOT EXISTS import_esemenyek (forras TEXT NOT NULL, uid TEXT NOT NULL, erkezes TEXT NOT NULL, tavozas TEXT NOT NULL, PRIMARY KEY (forras, uid), CHECK (erkezes < tavozas))`,
+  `CREATE INDEX IF NOT EXISTS import_esemenyek_idoszak ON import_esemenyek (tavozas, erkezes)`,
+  `CREATE TABLE IF NOT EXISTS import_allapot (forras TEXT PRIMARY KEY, url TEXT NOT NULL, allapot TEXT NOT NULL CHECK (allapot IN ('ok', 'hiba')), uzenet TEXT NOT NULL DEFAULT '', esemenyek INTEGER NOT NULL DEFAULT 0, utolso_proba INTEGER NOT NULL, utolso_siker INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, keres_id TEXT, tipus TEXT NOT NULL, cimzett TEXT NOT NULL, targy TEXT NOT NULL, html TEXT NOT NULL, szoveg TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0, letrehozva INTEGER NOT NULL, hiba TEXT, probalkozas INTEGER NOT NULL DEFAULT 0, zarolva_at INTEGER, kuldve_at INTEGER, provider_id TEXT, kovetkezo_at INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS outbox_kuldendo ON outbox (sent, id)`,
+  `CREATE TABLE IF NOT EXISTS korlat (iph TEXT NOT NULL, ora TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (iph, ora))`,
+  `CREATE TABLE IF NOT EXISTS gcal_esemeny (elem_id TEXT PRIMARY KEY, naptar_id TEXT NOT NULL, esemeny_id TEXT NOT NULL, frissitve INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS gcal_sor (elem_id TEXT PRIMARY KEY, verzio INTEGER NOT NULL DEFAULT 1, probalkozas INTEGER NOT NULL DEFAULT 0, hiba TEXT, zarolva_at INTEGER, letrehozva INTEGER NOT NULL, frissitve INTEGER NOT NULL)`,
+];
+
+const kesz = new WeakSet();
+
+export async function sema(db) {
+  if (kesz.has(db)) return;
+  await db.batch(SEMA.map((s) => db.prepare(s)));
+  kesz.add(db);
+}
