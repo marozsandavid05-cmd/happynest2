@@ -395,7 +395,9 @@ figcaption a{color:inherit}
 @media (min-width:861px){
   .p-fog .naptar-blokk{display:flex;justify-content:center;align-items:center;gap:clamp(40px,5.5vw,110px)}
   .p-fog .naptar-blokk figure{flex:none}
-  .p-fog .naptar-blokk figure img{height:min(calc(100svh - var(--nav) - 96px),1000px);width:auto!important;max-height:none}
+  /* a 3:4-es kép magassága úgy korlátozott, hogy a naptár-oszlopnak mindig maradjon legalább 380 px
+     (keskeny asztalon és álló tableten különben az e-mail-cím kilógna a képernyőből) */
+  .p-fog .naptar-blokk figure img{height:min(calc(100svh - var(--nav) - 96px),1000px,calc((100vw - 2 * var(--szel) - clamp(40px,5.5vw,110px) - 380px) * 4 / 3));width:auto!important;max-height:none}
   .p-fog .naptar-blokk .naptar-hely{flex:0 1 620px;min-width:0}
 }
 .naptar-ures{font:400 clamp(26px,2.2vw,36px)/1.3 var(--d)}
