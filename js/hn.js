@@ -110,7 +110,9 @@
       var labon = alatta.el.classList.contains('lab') || (b && b.el.classList.contains('lab') && t >= 0.5);
       var hero = d.querySelector('.hos');
       var heroAl = hero ? hero.getBoundingClientRect().bottom : 0;
-      mutato.classList.toggle('rejtve', heroAl > vh * 0.35 || labon || !!d.querySelector('.nagyito.nyitva'));
+      /* széles űrlap vagy naptár alatt a mutató félreáll, hogy ne takarja a mezők jobb szélét */
+      var takar = [].some.call(d.querySelectorAll('[data-mutato-rejt]'), function (el) { var r = el.getBoundingClientRect(); return r.top < vh * 0.7 && r.bottom > vh * 0.3; });
+      mutato.classList.toggle('rejtve', heroAl > vh * 0.35 || labon || takar || !!d.querySelector('.nagyito.nyitva'));
       mutato.querySelectorAll('li').forEach(function (li) { li.classList.toggle('most', li.getAttribute('data-v') === nev); });
     }
   }
@@ -262,65 +264,6 @@
     if (mqMob.addEventListener) mqMob.addEventListener('change', function () { szalagok(); queueRefresh(); });
   }
   d.querySelectorAll('.p-gal .fejezet:not(.mob) > .lapozo').forEach(lapozot);
-
-  /* ---------- foglaltság: csak valódi adatból ---------- */
-  var HON = ['január', 'február', 'március', 'április', 'május', 'június', 'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
-  var NAP = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'], NAPT = ['hétfő', 'kedd', 'szerda', 'csütörtök', 'péntek', 'szombat', 'vasárnap'];
-  function iso(y, m, n) { return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(n).padStart(2, '0'); }
-  function jo(a) {
-    return !!(a && typeof a === 'object' && a.frissitve && Array.isArray(a.foglalt) && a.foglalt.every(function (s) {
-      return s && /^\d{4}-\d{2}-\d{2}$/.test(s.tol) && /^\d{4}-\d{2}-\d{2}$/.test(s.ig) && s.ig > s.tol;
-    }));
-  }
-  function beagy() { var el = d.getElementById('foglaltsag-adat'); if (!el) return null; try { return JSON.parse(el.textContent); } catch (e) { return null; } }
-  function adatot(cb) {
-    var kesz = false, vege = function (a) { if (kesz) return; kesz = true; var b = beagy(); cb(jo(a) ? a : (jo(b) ? b : null)); };
-    if (location.protocol === 'file:' || !w.fetch) { vege(null); return; }
-    fetch('adat/foglaltsag.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(vege).catch(function () { vege(null); });
-    setTimeout(function () { vege(null); }, 4000);
-  }
-  function uresNaptar(box) {
-    box.innerHTML = '<p class="naptar-ures">Az aktuális szabad időpontokért hívj minket<br><a href="tel:+36203726984">+36 20 372 6984</a></p>';
-  }
-  function naptar(box, a) {
-    var ma = new Date(); ma.setHours(0, 0, 0, 0);
-    var maI = iso(ma.getFullYear(), ma.getMonth(), ma.getDate()), elt = 0, MAX = 12;
-    var db = function () { return w.innerWidth < 760 ? 1 : 2; };
-    var fogl = function (s) { return a.foglalt.some(function (f) { return s >= f.tol && s < f.ig; }); };
-    var honap = function (y, m) {
-      var e = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate(), u = (e.getDay() + 6) % 7;
-      var h = '<div class="honap"><h3>' + y + '. ' + HON[m] + '</h3><table><thead><tr>';
-      NAP.forEach(function (x, i) { h += '<th scope="col"><abbr title="' + NAPT[i] + '">' + x + '</abbr></th>'; });
-      h += '</tr></thead><tbody><tr>';
-      for (var i = 0; i < u; i++) h += '<td aria-hidden="true"></td>';
-      for (var k = 1; k <= n; k++) {
-        var s = iso(y, m, k), c, l;
-        if (s < maI) { c = 'mult'; l = 'elmúlt nap'; } else if (fogl(s)) { c = 'foglalt'; l = 'foglalt'; } else { c = 'szabad'; l = 'szabad'; }
-        if (s === maI) c += ' ma';
-        h += '<td class="' + c + '"><span aria-hidden="true">' + k + '</span><span class="sr">' + HON[m] + ' ' + k + '., ' + l + '</span></td>';
-        if ((u + k) % 7 === 0 && k < n) h += '</tr><tr>';
-      }
-      var mar = (7 - (u + n) % 7) % 7;
-      for (i = 0; i < mar; i++) h += '<td aria-hidden="true"></td>';
-      return h + '</tr></tbody></table></div>';
-    };
-    var fr = new Date(a.frissitve), frS = isNaN(fr) ? '' : fr.getFullYear() + '. ' + HON[fr.getMonth()] + ' ' + fr.getDate() + '.';
-    var rajz = function () {
-      var n = db(), kezd = new Date(ma.getFullYear(), ma.getMonth(), 1);
-      var h = '<div class="naptar-vez"><button type="button" class="nv-e" aria-label="Előző hónap"' + (elt <= 0 ? ' disabled' : '') + '>&larr;</button><button type="button" class="nv-k" aria-label="Következő hónap"' + (elt + n >= MAX ? ' disabled' : '') + '>&rarr;</button></div><div class="naptar-honapok">';
-      for (var k = 0; k < n; k++) { var dt = new Date(kezd.getFullYear(), kezd.getMonth() + elt + k, 1); h += honap(dt.getFullYear(), dt.getMonth()); }
-      h += '</div><div class="naptar-jel"><span><i class="j-szabad"></i>szabad</span><span><i class="j-foglalt"></i>foglalt, ég a lámpa</span></div>';
-      if (frS) h += '<p class="naptar-friss">Frissítve: ' + frS + '</p>';
-      box.innerHTML = h;
-      box.querySelector('.naptar-honapok').style.setProperty('--db', n);
-      box.querySelector('.nv-e').addEventListener('click', function () { if (elt > 0) { elt--; rajz(); box.querySelector('.nv-e').focus(); } });
-      box.querySelector('.nv-k').addEventListener('click', function () { if (elt + db() < MAX) { elt++; rajz(); box.querySelector('.nv-k').focus(); } });
-      queueRefresh();
-    };
-    rajz();
-  }
-  var nbox = d.querySelectorAll('.naptar');
-  if (nbox.length) adatot(function (a) { nbox.forEach(function (b) { a ? naptar(b, a) : uresNaptar(b); }); queueRefresh(); });
 
   /* ---------- kapcsolat: térkép (MapLibre lokálisan + OpenFreeMap), lustán ---------- */
   var tk = d.querySelector('.terkep');
