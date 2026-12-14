@@ -155,12 +155,20 @@ figcaption a{color:inherit}
 .p-fo .delutan .szov{grid-column:9/13}
 .p-fo .delutan .szov h2{margin-bottom:24px}
 
-.p-fo .este{padding-block:var(--tavol)}
-.p-fo .este .fej2{grid-column:2/9;margin-bottom:clamp(36px,6vh,64px)}
-.p-fo .este figure{grid-column:2/13;margin-right:calc(-1 * var(--szel))}
-.p-fo .este figure img{width:100%;height:auto}
-.p-fo .este .szov{grid-column:2/7;margin-top:clamp(32px,5vh,56px)}
-.p-fo .este .szov2{grid-column:8/12;margin-top:clamp(32px,5vh,56px)}
+/* este: a nappali leltára. Bal oldalt a cím és a tárgyak két csoportban, jobbra a kép a lap széléig.
+   A kép a hasábja jobb széléhez simul, így a szöveg és a kép között nem marad üres sáv. */
+.p-fo .este{padding-block:var(--tavol);align-items:center}
+.p-fo .este .szov{grid-column:1/6;grid-row:1}
+.p-fo .este figure{grid-column:6/13;grid-row:1;margin-right:calc(-1 * var(--szel))}
+.p-fo .este figure img{width:100%;height:auto;margin-left:auto}
+.p-fo .este h2{margin-bottom:clamp(28px,4.4vh,52px)}
+.p-fo .leltar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(26px,3.8vh,44px) var(--koz)}
+.p-fo .leltar h3{font:italic 400 clamp(19px,1.4vw,23px)/1.2 var(--d);color:var(--akc);margin-bottom:10px}
+.p-fo .leltar ul{list-style:none;margin:0;padding:0}
+.p-fo .leltar li{padding-block:7px;font-size:16px;line-height:1.38;color:var(--ink2)}
+.p-fo .leltar li b{display:block;font:400 clamp(20px,1.45vw,25px)/1.2 var(--d);color:var(--ink);margin-bottom:2px}
+.p-fo .leltar .lt-eso{grid-column:1/-1}
+.p-fo .leltar .lt-eso ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--koz)}
 
 .p-fo .ejjel{padding-block:var(--tavol);align-items:start}
 .p-fo .ejjel .bal{grid-column:1/5;position:sticky;top:calc(var(--nav) + 40px)}
@@ -208,42 +216,50 @@ figcaption a{color:inherit}
 .p-haz .mondat-sor p span{color:var(--akc);font-style:italic}
 
 .p-haz .szint{padding-block:var(--tavol)}
-.p-haz .szint-fej{grid-column:1/13;display:flex;align-items:baseline;justify-content:space-between;gap:24px;margin-bottom:clamp(40px,7vh,80px)}
-.p-haz .szint-fej p{color:var(--ink2);max-width:28em;text-align:right}
-.p-haz .f-nappali{grid-column:1/9;margin-left:calc(-1 * var(--szel))}
+/* szint-fej: a cím és alatta a bevezető mondat egy egység, mindig a kép mellett, soha nem külön sorban */
+.p-haz .szint-fej .lead{margin-top:clamp(14px,2vh,22px);font:400 clamp(21px,1.6vw,28px)/1.3 var(--d);color:var(--ink2);max-width:22em;text-wrap:pretty}
+.p-haz .szint{align-items:stretch}
+.p-haz .f-nappali{grid-column:1/9;grid-row:1;margin-left:calc(-1 * var(--szel))}
 .p-haz .f-nappali img{width:100%;height:auto}
 .p-haz .f-nappali figcaption{padding-left:var(--szel)}
-.p-haz .konyha-szov{grid-column:9/13;align-self:end;padding-bottom:clamp(28px,4vh,44px)}
+.p-haz .oldal-szov{grid-column:9/13;grid-row:1;align-self:center;display:flex;flex-direction:column;gap:clamp(36px,6vh,64px);padding-bottom:clamp(20px,3vh,36px)}
 .p-haz .konyha-szov h3{margin-bottom:18px}
 .p-haz .f-sor{grid-column:1/13;margin-top:clamp(64px,10vh,120px)}
 .p-haz .f-sor>.par{flex:1.5 1 var(--koz)}
-.p-haz .halo1{grid-column:3/11;margin-top:clamp(80px,12vh,150px);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));column-gap:var(--koz);align-items:end}
+.p-haz .halo1{grid-column:3/11;margin-top:clamp(80px,12vh,150px);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));column-gap:var(--koz);align-items:center}
 .p-haz .halo1 figure{grid-column:1/6}
 .p-haz .halo1 figure img{width:100%;height:auto}
 .p-haz .halo1 .szov{grid-column:6/9}
 
 .p-haz .emelet{padding-block:var(--tavol)}
-.p-haz .emelet .szint-fej{grid-column:3/13}
-.p-haz .f-halo2{grid-column:3/13;margin-right:calc(-1 * var(--szel))}
+.p-haz .emelet{align-items:center}
+.p-haz .emelet .szint-fej{grid-column:1/6;grid-row:1}
+.p-haz .f-halo2{grid-column:6/13;grid-row:1}
+.p-haz .f-halo2 img{margin-inline:auto}
 .p-haz .f-halo2 img{width:100%;height:auto}
-.p-haz .emelet-also{grid-column:1/13;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);margin-top:clamp(64px,10vh,120px);align-items:start}
+.p-haz .emelet-also{grid-column:1/13;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);margin-top:clamp(64px,10vh,120px);align-items:center}
 .p-haz .emelet-also .par{grid-column:1/9}
 .p-haz .emelet-also .szov{grid-column:10/13}
-.p-haz .furdo{grid-column:1/13;margin-top:clamp(80px,12vh,150px);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);align-items:end}
+.p-haz .furdo{grid-column:1/13;margin-top:clamp(80px,12vh,150px);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);align-items:center}
 .p-haz .furdo .szov{grid-column:2/6;padding-bottom:8px}
 .p-haz .furdo .par{grid-column:6/13}
 
 .p-haz .kert{padding-block:var(--tavol)}
-.p-haz .kert .szint-fej{grid-column:1/11}
-.p-haz .f-jakuzzi{grid-column:2/12}
+.p-haz .kert{align-items:stretch}
+.p-haz .f-jakuzzi{grid-column:1/7;grid-row:1}
 .p-haz .f-jakuzzi img{width:100%;height:auto}
-.p-haz .kert-sor{grid-column:1/13;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);margin-top:clamp(64px,10vh,120px);align-items:start}
+.p-haz .kert .szint-fej{grid-column:7/13;grid-row:1;align-self:center;display:flex;flex-direction:column;gap:clamp(32px,5vh,56px)}
+.p-haz .kint-szam{margin:0;display:grid;gap:clamp(14px,2.2vh,24px)}
+.p-haz .kint-szam div{display:grid;grid-template-columns:minmax(5.2em,auto) 1fr;align-items:baseline;column-gap:var(--koz)}
+.p-haz .kint-szam dt{font:400 clamp(34px,3.2vw,54px)/1 var(--d);color:var(--ink);white-space:nowrap}
+.p-haz .kint-szam dd{margin:0;color:var(--ink2);font-size:17px}
+.p-haz .kert-sor{grid-column:1/13;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);margin-top:clamp(64px,10vh,120px);align-items:center}
 .p-haz .kert-sor .sz1{grid-column:2/6}
 .p-haz .kert-sor .sz1 h3,.p-haz .kert-sor .sz2 h3{margin-bottom:14px}
 .p-haz .kert-sor .f-szauna{grid-column:7/10}
 .p-haz .kert-sor .f-dezsa{grid-column:10/13}
 .p-haz .kert-sor img{width:100%;height:auto}
-.p-haz .terasz{grid-column:1/13;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);margin-top:clamp(80px,12vh,150px);align-items:end}
+.p-haz .terasz{grid-column:1/13;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);margin-top:clamp(80px,12vh,150px);align-items:center}
 .p-haz .terasz figure{grid-column:1/9;margin-left:calc(-1 * var(--szel))}
 .p-haz .terasz figure figcaption{padding-left:var(--szel)}
 .p-haz .terasz figure img{width:100%;height:auto}
@@ -371,10 +387,17 @@ figcaption a{color:inherit}
 .p-fog .orak .tel-nagy:hover{text-decoration:underline;text-underline-offset:.15em}
 
 .p-fog .naptar-blokk{padding-block:var(--tavol)}
-.p-fog .naptar-blokk figure{grid-column:1/8;margin-left:calc(-1 * var(--szel))}
 .p-fog .naptar-blokk figure img{width:100%;height:auto}
-.p-fog .naptar-blokk figure figcaption{padding-left:var(--szel)}
-.p-fog .naptar-blokk .naptar-hely{grid-column:8/13;align-self:center}
+.naptar-mail{margin-top:clamp(22px,3vh,32px)}
+.naptar-mail a{white-space:nowrap}
+/* asztali gépen a kép és a naptár egy pár, középre zárva: a kép a képernyő magasságához igazodik,
+   a naptár közvetlenül mellette áll, így nincs üres sáv köztük */
+@media (min-width:861px){
+  .p-fog .naptar-blokk{display:flex;justify-content:center;align-items:center;gap:clamp(40px,5.5vw,110px)}
+  .p-fog .naptar-blokk figure{flex:none}
+  .p-fog .naptar-blokk figure img{height:min(calc(100svh - var(--nav) - 96px),1000px);width:auto!important;max-height:none}
+  .p-fog .naptar-blokk .naptar-hely{flex:0 1 620px;min-width:0}
+}
 .naptar-ures{font:400 clamp(26px,2.2vw,36px)/1.3 var(--d)}
 .naptar-ures a{display:inline-block;margin-top:12px;color:var(--akc);text-decoration:none;white-space:nowrap}
 .naptar-ures a:hover{text-decoration:underline;text-underline-offset:.15em}
@@ -461,14 +484,18 @@ figcaption a{color:inherit}
   .p-fo .velemeny .idezetek{grid-row:auto;margin-top:48px}
   .p-fo .kutya .szov{grid-row:2}
 
-  .p-haz .szint-fej{flex-direction:column;align-items:flex-start}
-  .p-haz .szint-fej p{text-align:left}
+  .p-haz .oldal-szov{display:contents}
+  .p-haz .f-nappali,.p-haz .f-halo2,.p-haz .f-jakuzzi,.p-haz .szint-fej{grid-row:auto!important}
+  .p-haz .szint-fej{order:-1;margin-bottom:32px}
+  .p-haz .konyha-szov{margin-top:32px}
+  .p-haz .kert .szint-fej{gap:32px}
+  .p-fo .este figure{grid-row:auto;margin-top:40px}
+  .p-fo .este .szov{grid-row:auto}
   .p-haz .f-nappali,.p-haz .terasz figure,.p-haz .f-halo2{margin-left:calc(-1 * var(--szel));margin-right:calc(-1 * var(--szel))}
   .p-haz .f-nappali figcaption,.p-haz .terasz figure figcaption,.p-haz .f-halo2 figcaption{padding:0 var(--szel)}
   .par{gap:14px}
   .p-haz .f-sor{flex-wrap:wrap;margin-top:28px}
   .p-haz .f-sor>figure,.p-haz .f-sor>.par{flex-basis:100%}
-  .p-haz .konyha-szov{padding-bottom:0}
   .p-haz .halo1,.p-haz .furdo,.p-haz .emelet-also,.p-haz .kert-sor,.p-haz .terasz{grid-template-columns:1fr 1fr;gap:28px 14px}
   .p-haz .halo1>*,.p-haz .furdo>*,.p-haz .emelet-also>*,.p-haz .kert-sor>*,.p-haz .terasz>*{grid-column:auto!important}
   .p-haz .halo1 figure,.p-haz .halo1 .szov,.p-haz .emelet-also .par,.p-haz .furdo .par,.p-haz .emelet-also .szov,.p-haz .furdo .szov,.p-haz .kert-sor .sz1,.p-haz .terasz figure,.p-haz .terasz .sz2{grid-column:1/-1!important}
@@ -610,7 +637,6 @@ main section .par>figure img{width:100%!important}
   .p-fo .hos .tabla{width:min(300px,28vw);padding:20px 22px}
   .p-fo .hos h1{font-size:clamp(26px,2.9vw,32px)}
 }
-.p-haz .f-halo2{grid-column:4/12;margin-right:0}
 @media (max-width:860px){
   /* mobilon a főkép teljes egészében látszik, a cím és a cédula alatta áll */
   .p-fo .hos{height:auto;min-height:0;display:flex;flex-direction:column;padding-top:var(--nav);background:var(--nap)}
@@ -625,4 +651,14 @@ main section .par>figure img{width:100%!important}
 }
 @media (max-width:360px){
   .p-fog .hos .orak{grid-template-columns:1fr}
+}
+
+/* délután: a kép és a szöveg egy pár, középre zárva. Rövid képernyőn a kép a magassághoz kicsinyedik,
+   a pár ilyenkor is együtt marad, a felirat a kép alatt áll, nincs üres sáv a kép mellett. */
+@media (min-width:861px){
+  .p-fo .delutan{display:flex;justify-content:center;align-items:center;gap:clamp(40px,5vw,96px)}
+  .p-fo .delutan figure{flex:none;margin:0}
+  .p-fo .delutan figure img{width:auto!important;height:auto;max-width:min(56vw,1040px);max-height:calc(100svh - var(--nav) - 64px);margin:0}
+  .p-fo .delutan figcaption{padding-left:0}
+  .p-fo .delutan .szov{flex:0 1 480px;min-width:0}
 }
