@@ -158,7 +158,7 @@ figcaption a{color:inherit}
 /* este: a nappali leltára. Bal oldalt a cím és a tárgyak két csoportban, jobbra a kép a lap széléig.
    A kép a hasábja jobb széléhez simul, így a szöveg és a kép között nem marad üres sáv. */
 .p-fo .este{padding-block:var(--tavol);align-items:center}
-.p-fo .este .szov{grid-column:1/6;grid-row:1}
+.p-fo .este .szov{grid-column:1/6;grid-row:1;padding-right:max(0px,calc(56px - var(--koz)))}
 .p-fo .este figure{grid-column:6/13;grid-row:1;margin-right:calc(-1 * var(--szel))}
 .p-fo .este figure img{width:100%;height:auto;margin-left:auto}
 .p-fo .este h2{margin-bottom:clamp(28px,4.4vh,52px)}
@@ -485,12 +485,13 @@ figcaption a{color:inherit}
   .p-fo .kutya .szov{grid-row:2}
 
   .p-haz .oldal-szov{display:contents}
+  .p-haz .oldal-szov>*{grid-column:1/-1}
   .p-haz .f-nappali,.p-haz .f-halo2,.p-haz .f-jakuzzi,.p-haz .szint-fej{grid-row:auto!important}
   .p-haz .szint-fej{order:-1;margin-bottom:32px}
   .p-haz .konyha-szov{margin-top:32px}
   .p-haz .kert .szint-fej{gap:32px}
   .p-fo .este figure{grid-row:auto;margin-top:40px}
-  .p-fo .este .szov{grid-row:auto}
+  .p-fo .este .szov{grid-row:auto;padding-right:0}
   .p-haz .f-nappali,.p-haz .terasz figure,.p-haz .f-halo2{margin-left:calc(-1 * var(--szel));margin-right:calc(-1 * var(--szel))}
   .p-haz .f-nappali figcaption,.p-haz .terasz figure figcaption,.p-haz .f-halo2 figcaption{padding:0 var(--szel)}
   .par{gap:14px}
@@ -636,6 +637,9 @@ main section .par>figure img{width:100%!important}
 @media (min-width:861px) and (max-width:1199px){
   .p-fo .hos .tabla{width:min(300px,28vw);padding:20px 22px}
   .p-fo .hos h1{font-size:clamp(26px,2.9vw,32px)}
+  /* este: keskeny asztalon a leltár fél szélességet kap, hogy a tételek ne szoruljanak négy sorba */
+  .p-fo .este .szov{grid-column:1/7}
+  .p-fo .este figure{grid-column:7/13}
 }
 @media (max-width:860px){
   /* mobilon a főkép teljes egészében látszik, a cím és a cédula alatta áll */
