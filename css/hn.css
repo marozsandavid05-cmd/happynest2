@@ -476,7 +476,7 @@ figcaption a{color:inherit}
 .fg-friss{margin-top:10px;font-size:14px;color:var(--ink2)}
 
 /* kérés-űrlap */
-.fg-urlap{background:var(--fg-mezo);padding:clamp(24px,2.4vw,36px);border-radius:2px}
+.fg-urlap{background:var(--fg-mezo);padding:clamp(24px,2.4vw,36px);border-radius:2px;color-scheme:dark}
 .fu-cim{font:400 clamp(26px,2vw,32px)/1.15 var(--d)}
 .fu-idoszak{margin-top:18px;padding:16px 0;box-shadow:0 1px 0 color-mix(in srgb,var(--ink) 16%,transparent),0 -1px 0 color-mix(in srgb,var(--ink) 16%,transparent)}
 .fu-idoszak:focus{outline:none}
@@ -499,6 +499,9 @@ figcaption a{color:inherit}
 .fu-sor{display:grid;gap:16px;align-items:start}
 .fu-sor-erk{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
 .fu-sor-tars{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* a feltételes mező a kiváltója után áll a DOM-ban (tab és felolvasó), asztalon a hármas sor alatt teljes szélességben */
+.fu-sor-tars>.fu-kutya{grid-row:1;grid-column:3}
+.fu-sor-tars>.fu-felt{grid-column:1/-1}
 .fu-mezo{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
 .fu-mezo>label,.fu-radiok legend,.fu-kutya legend{font-size:15px;line-height:1.4;color:var(--ink2)}
 .fu-radiok,.fu-kutya{display:block;border:0;padding:0;margin:0;min-width:0}
@@ -575,6 +578,7 @@ figcaption a{color:inherit}
   .nap span{font-size:16px}
   .fg-urlap{margin-inline:calc(-1 * var(--szel));padding-inline:var(--szel);max-width:none}
   .fu-sor-erk,.fu-sor-tars{grid-template-columns:1fr}
+  .fu-sor-tars>.fu-kutya{grid-row:auto;grid-column:auto}
   .p-fog .tudni figure{grid-row:auto;margin-top:28px}
   .p-fog .tudni dl{grid-row:auto}
 }
