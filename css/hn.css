@@ -453,16 +453,16 @@ figcaption a{color:inherit}
 .nap.ma span::after{content:"";position:absolute;left:50%;bottom:16%;width:14px;height:2px;margin-left:-7px;background:currentColor}
 .nap:focus-visible{outline:2px solid var(--lampa)}
 @media (hover:hover){.nap.szabad:hover span,.nap.tavozas:hover span{box-shadow:inset 0 0 0 2px var(--fg-szam)}}
-/* kijelölés: az érkezés napján a délután, a távozás napján a délelőtt kap lámpafényt, a köztes napok egészben */
-.nap.k-erk span{background-image:linear-gradient(135deg,transparent 50%,var(--lampa) 50%)}
-.nap.tavozas.k-erk span{background-image:linear-gradient(135deg,var(--fg-piros) 50%,var(--lampa) 50%)}
-.nap.k-tav span{background-image:linear-gradient(135deg,var(--lampa) 50%,transparent 50%)}
-.nap.erkezes.k-tav span{background-image:linear-gradient(135deg,var(--lampa) 50%,var(--fg-piros) 50%)}
-.nap.k-kozt span{background:var(--lampa)}
+/* kijelölés: az érkezés napján a délután, a távozás napján a délelőtt kap piros jelölést, a köztes napok egészben */
+.nap.k-erk span{background-image:linear-gradient(135deg,transparent 50%,var(--fg-piros) 50%)}
+.nap.tavozas.k-erk span{background-image:linear-gradient(135deg,var(--fg-piros) 50%,var(--fg-piros) 50%)}
+.nap.k-tav span{background-image:linear-gradient(135deg,var(--fg-piros) 50%,transparent 50%)}
+.nap.erkezes.k-tav span{background-image:linear-gradient(135deg,var(--fg-piros) 50%,var(--fg-piros) 50%)}
+.nap.k-kozt span{background:var(--fg-piros)}
 .nap.k-erk span,.nap.k-tav span{box-shadow:inset 0 0 0 2px var(--fg-szam);font-weight:700}
-.nap.k-elo span{background-image:linear-gradient(color-mix(in srgb,var(--lampa) 62%,transparent),color-mix(in srgb,var(--lampa) 62%,transparent))}
-.nap.k-elo-veg span{background-image:linear-gradient(135deg,color-mix(in srgb,var(--lampa) 62%,transparent) 50%,transparent 50%)}
-.nap.erkezes.k-elo-veg span{background-image:linear-gradient(135deg,color-mix(in srgb,var(--lampa) 62%,var(--fg-zold)) 50%,var(--fg-piros) 50%)}
+.nap.k-elo span{background-image:linear-gradient(color-mix(in srgb,var(--fg-piros) 62%,transparent),color-mix(in srgb,var(--fg-piros) 62%,transparent))}
+.nap.k-elo-veg span{background-image:linear-gradient(135deg,color-mix(in srgb,var(--fg-piros) 62%,transparent) 50%,transparent 50%)}
+.nap.erkezes.k-elo-veg span{background-image:linear-gradient(135deg,color-mix(in srgb,var(--fg-piros) 62%,var(--fg-zold)) 50%,var(--fg-piros) 50%)}
 
 .fg-uzenet{min-height:1.6em;margin-top:14px;font-size:16px;color:var(--ink)}
 .fg-jel{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:10px 26px;font-size:15px;color:var(--ink2)}
