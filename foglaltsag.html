@@ -7,7 +7,7 @@
 <meta name="description" content="Mikor szabad a HappyNest vendégház Gyódon: foglaltsági naptár és foglalási kérés. Érkezés 14:00-tól, távozás 10:00-ig. Telefon: +36 20 372 6984.">
 <meta name="theme-color" content="#191A29">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23191A29'/%3E%3Cpath d='M6 26 16 6l10 20z' fill='none' stroke='%23E6E4EF' stroke-width='2.2' stroke-linejoin='round'/%3E%3Crect x='14' y='17' width='4' height='5' fill='%23E3B04B'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/hn.css?v=18">
+<link rel="stylesheet" href="css/hn.css?v=19">
 </head>
 <body class="p-fog">
 <a class="ugras" href="#tartalom">Ugrás a tartalomra</a>
@@ -56,19 +56,45 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
     <div class="fu-idoszak" id="fu-idoszak" tabindex="-1" aria-live="polite"><p class="fu-ures">Válaszd ki a naptárban az érkezés és a távozás napját.</p></div>
     <p class="fu-hiba" id="hiba-idoszak" hidden></p>
     <div class="fu-mezok">
-      <p class="fu-mezo fu-szeles"><label for="fu-nev">Név</label><input id="fu-nev" name="nev" type="text" autocomplete="name" required aria-describedby="hiba-nev"><span class="fu-hiba" id="hiba-nev" hidden></span></p>
-      <p class="fu-mezo fu-szeles"><label for="fu-email">E-mail</label><input id="fu-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="hiba-email"><span class="fu-hiba" id="hiba-email" hidden></span></p>
-      <p class="fu-mezo fu-szeles"><label for="fu-telefon">Telefon</label><input id="fu-telefon" name="telefon" type="tel" autocomplete="tel" inputmode="tel" required aria-describedby="hiba-telefon"><span class="fu-hiba" id="hiba-telefon" hidden></span></p>
-      <p class="fu-mezo"><label for="fu-felnott">Felnőtt</label><input id="fu-felnott" name="felnott" type="number" min="1" max="8" step="1" value="2" inputmode="numeric" required aria-describedby="hiba-felnott"><span class="fu-hiba" id="hiba-felnott" hidden></span></p>
-      <p class="fu-mezo"><label for="fu-gyerek">Gyerek</label><input id="fu-gyerek" name="gyerek" type="number" min="0" max="7" step="1" value="0" inputmode="numeric" aria-describedby="fu-gyerek-megj hiba-gyerek"><span class="fu-megj" id="fu-gyerek-megj">6 éves korig ingyenes</span><span class="fu-hiba" id="hiba-gyerek" hidden></span></p>
-      <fieldset class="fu-mezo fu-szeles fu-kutya" aria-describedby="hiba-kutya"><legend>Kutyával jöttök?</legend><label><input type="radio" name="kutya" value="nem" checked> Nem</label><label><input type="radio" name="kutya" value="igen"> Igen</label><span class="fu-hiba" id="hiba-kutya" hidden></span></fieldset>
-      <p class="fu-mezo fu-szeles"><label for="fu-uzenet">Üzenet <span class="fu-opc">(nem kötelező)</span></label><textarea id="fu-uzenet" name="uzenet" rows="3" aria-describedby="hiba-uzenet"></textarea><span class="fu-hiba" id="hiba-uzenet" hidden></span></p>
+      <fieldset class="fu-csop">
+        <legend class="fu-csop-cim">Megérkezés</legend>
+        <div class="fu-sor fu-sor-erk">
+          <p class="fu-mezo"><label for="fu-erkezesIdo">Várható érkezés</label><select id="fu-erkezesIdo" name="erkezesIdo" required aria-describedby="fu-erkezesIdo-megj hiba-erkezesIdo"><option value="">Válassz</option><option value="14:00">14:00</option><option value="14:30">14:30</option><option value="15:00">15:00</option><option value="15:30">15:30</option><option value="16:00">16:00</option><option value="16:30">16:30</option><option value="17:00">17:00</option><option value="17:30">17:30</option><option value="18:00">18:00</option><option value="18:30">18:30</option><option value="19:00">19:00</option><option value="19:30">19:30</option><option value="20:00">20:00</option><option value="20:30">20:30</option><option value="21:00">21:00</option><option value="21:30">21:30</option><option value="22:00">22:00</option><option value="22:30">22:30</option><option value="23:00">23:00</option><option value="23:30">23:30</option></select><span class="fu-megj" id="fu-erkezesIdo-megj">Későbbi érkezésről írj az üzenetben.</span><span class="fu-hiba" id="hiba-erkezesIdo" hidden></span></p>
+          <fieldset class="fu-mezo fu-radiok" aria-describedby="hiba-kozlekedes"><legend>Hogyan érkeztek?</legend><div class="fu-radio-lista"><label><input type="radio" name="kozlekedes" value="auto" required> Autóval</label><label><input type="radio" name="kozlekedes" value="tomegkozlekedes"> Tömegközlekedéssel</label><label><input type="radio" name="kozlekedes" value="egyeb"> Másképp</label></div><span class="fu-hiba" id="hiba-kozlekedes" hidden></span></fieldset>
+        </div>
+        <p class="fu-mezo fu-felt fu-autok" id="fu-autok-mezo" hidden><label for="fu-autok">Hány autóval?</label><input id="fu-autok" name="autok" type="number" min="1" max="4" step="1" value="1" inputmode="numeric" aria-describedby="fu-autok-megj hiba-autok"><span class="fu-megj" id="fu-autok-megj">A zárt parkolóban 4 autó fér el.</span><span class="fu-hiba" id="hiba-autok" hidden></span></p>
+      </fieldset>
+      <fieldset class="fu-csop">
+        <legend class="fu-csop-cim">Kik jöttök</legend>
+        <div class="fu-sor fu-sor-tars">
+          <p class="fu-mezo"><label for="fu-felnott">Felnőtt</label><input id="fu-felnott" name="felnott" type="number" min="1" max="8" step="1" value="2" inputmode="numeric" required aria-describedby="hiba-felnott"><span class="fu-hiba" id="hiba-felnott" hidden></span></p>
+          <p class="fu-mezo"><label for="fu-gyerek">Gyerek</label><input id="fu-gyerek" name="gyerek" type="number" min="0" max="7" step="1" value="0" inputmode="numeric" aria-describedby="hiba-gyerek"><span class="fu-hiba" id="hiba-gyerek" hidden></span></p>
+          <fieldset class="fu-mezo fu-kutya" aria-describedby="hiba-kutya"><legend>Kutya is jön?</legend><div class="fu-kapcs"><label><input type="radio" name="kutya" value="nem" checked><span>Nem</span></label><label><input type="radio" name="kutya" value="igen"><span>Igen</span></label></div><span class="fu-hiba" id="hiba-kutya" hidden></span></fieldset>
+        </div>
+        <p class="fu-mezo fu-felt" id="fu-gyerekEletkor-mezo" hidden><label for="fu-gyerekEletkor">Gyerekek életkora</label><input id="fu-gyerekEletkor" name="gyerekEletkor" type="text" maxlength="200" placeholder="például 4 és 9 éves" aria-describedby="fu-gyerekEletkor-megj hiba-gyerekEletkor"><span class="fu-megj" id="fu-gyerekEletkor-megj">6 éves korig ingyenes.</span><span class="fu-hiba" id="hiba-gyerekEletkor" hidden></span></p>
+        <p class="fu-mezo fu-felt" id="fu-kutyaInfo-mezo" hidden><label for="fu-kutyaInfo">A kutyáról</label><input id="fu-kutyaInfo" name="kutyaInfo" type="text" maxlength="300" aria-describedby="fu-kutyaInfo-megj hiba-kutyaInfo"><span class="fu-megj" id="fu-kutyaInfo-megj">Hány kutya jön, és mekkora.</span><span class="fu-hiba" id="hiba-kutyaInfo" hidden></span></p>
+      </fieldset>
+      <fieldset class="fu-csop">
+        <legend class="fu-csop-cim">Elérhetőség</legend>
+        <p class="fu-mezo"><label for="fu-nev">Név</label><input id="fu-nev" name="nev" type="text" autocomplete="name" required aria-describedby="hiba-nev"><span class="fu-hiba" id="hiba-nev" hidden></span></p>
+        <p class="fu-mezo"><label for="fu-email">E-mail</label><input id="fu-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="hiba-email"><span class="fu-hiba" id="hiba-email" hidden></span></p>
+        <p class="fu-mezo"><label for="fu-telefon">Telefon</label><input id="fu-telefon" name="telefon" type="tel" autocomplete="tel" inputmode="tel" required aria-describedby="hiba-telefon"><span class="fu-hiba" id="hiba-telefon" hidden></span></p>
+      </fieldset>
+      <fieldset class="fu-csop">
+        <legend class="fu-csop-cim">Amit még jó tudnunk</legend>
+        <p class="fu-mezo"><label for="fu-alkalom">Alkalom <span class="fu-opc">(nem kötelező)</span></label><input id="fu-alkalom" name="alkalom" type="text" maxlength="200" placeholder="például születésnap, pihenés" aria-describedby="hiba-alkalom"><span class="fu-hiba" id="hiba-alkalom" hidden></span></p>
+        <p class="fu-mezo"><label for="fu-uzenet">Üzenet <span class="fu-opc">(nem kötelező)</span></label><textarea id="fu-uzenet" name="uzenet" rows="3" aria-describedby="hiba-uzenet"></textarea><span class="fu-hiba" id="hiba-uzenet" hidden></span></p>
+        <details class="fu-szamla" id="fu-szamla"><summary>Másra szóljon a számla?</summary><div class="fu-szamla-tart">
+          <p class="fu-mezo"><label for="fu-szamlazasNev">Számlázási név <span class="fu-opc">(nem kötelező)</span></label><input id="fu-szamlazasNev" name="szamlazasNev" type="text" maxlength="150" aria-describedby="hiba-szamlazasNev"><span class="fu-hiba" id="hiba-szamlazasNev" hidden></span></p>
+          <p class="fu-mezo"><label for="fu-szamlazasCim">Számlázási cím <span class="fu-opc">(nem kötelező)</span></label><input id="fu-szamlazasCim" name="szamlazasCim" type="text" maxlength="250" autocomplete="billing street-address" placeholder="irányítószám, település, utca, házszám" aria-describedby="hiba-szamlazasCim"><span class="fu-hiba" id="hiba-szamlazasCim" hidden></span></p>
+        </div></details>
+      </fieldset>
       <p class="fu-csali" aria-hidden="true"><label for="fu-weboldal">Weboldal</label><input id="fu-weboldal" name="weboldal" type="text" tabindex="-1" autocomplete="off"></p>
-      <p class="fu-mezo fu-szeles fu-hozza"><label><input id="fu-adatkezeles" name="adatkezeles" type="checkbox" required aria-describedby="hiba-adatkezeles"> <span>Hozzájárulok, hogy a HappyNest Vendégház a megadott adataimat a foglalási kérés intézéséhez kezelje.</span></label><span class="fu-hiba" id="hiba-adatkezeles" hidden></span></p>
+      <p class="fu-mezo fu-hozza"><label><input id="fu-adatkezeles" name="adatkezeles" type="checkbox" required aria-describedby="hiba-adatkezeles"> <span>Hozzájárulok, hogy a HappyNest Vendégház a megadott adataimat a foglalási kérés intézéséhez kezelje.</span></label><span class="fu-hiba" id="hiba-adatkezeles" hidden></span></p>
     </div>
+    <p class="fu-vegleges">A foglalás akkor végleges, ha visszaigazoltuk.</p>
     <p class="fu-kuld"><button class="gomb" type="submit">Foglalási kérés küldése</button></p>
     <p class="fu-hiba fu-altalanos" id="hiba-altalanos" role="alert" hidden></p>
-    <p class="fu-megj fu-kotelezo">Ez foglalási kérés, nem végleges foglalás. A ház akkor a tiétek, ha visszaigazoltuk.</p>
   </form>
 </section>
 
@@ -99,7 +125,7 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
 <script src="js/vendor/gsap.min.js" defer></script>
 <script src="js/vendor/ScrollTrigger.min.js" defer></script>
 <script src="js/vendor/SplitText.min.js" defer></script>
-<script src="js/naptar.js?v=18" defer></script>
-<script src="js/hn.js?v=18" defer></script>
+<script src="js/naptar.js?v=19" defer></script>
+<script src="js/hn.js?v=19" defer></script>
 </body>
 </html>
