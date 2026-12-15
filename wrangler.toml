@@ -9,6 +9,6 @@ compatibility_date = "2026-10-19"
 [[d1_databases]]
 binding = "DB"
 database_name = "happynest-foglalo"
-# Élesítéskor: npx wrangler d1 create happynest-foglalo, és az ott kapott azonosító ide kerül.
-database_id = "00000000-0000-0000-0000-000000000000"
+# A happynest-foglalo D1 adatbázis azonosítója.
+database_id = "0bda95a5-b172-429e-9a24-f854e1a2fab7"
 migrations_dir = "migrations"
