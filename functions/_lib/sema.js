@@ -27,10 +27,51 @@ export const SEMA = [
   `CREATE TABLE IF NOT EXISTS gcal_sor (elem_id TEXT PRIMARY KEY, verzio INTEGER NOT NULL DEFAULT 1, probalkozas INTEGER NOT NULL DEFAULT 0, hiba TEXT, zarolva_at INTEGER, letrehozva INTEGER NOT NULL, frissitve INTEGER NOT NULL)`,
 ];
 
+// A foglalás bővített adatai (migrations/0002_foglalasi_reszletek.sql, ugyanez a szöveg). A keresek és a foglalasok
+// tábla ugyanazokat az oszlopokat kapja, mert visszaigazoláskor a kérés adatai a foglalásba másolódnak.
+// A régi sorokban az időpont, a közlekedés és az autószám NULL, a szöveges mezők üresek.
+const RESZLET_OSZLOPOK = [
+  `erkezes_ido TEXT`,
+  `kozlekedes TEXT CHECK (kozlekedes IN ('auto', 'tomegkozlekedes', 'egyeb'))`,
+  `autok INTEGER CHECK (autok BETWEEN 0 AND 4)`,
+  `gyerek_eletkor TEXT NOT NULL DEFAULT ''`,
+  `kutya_info TEXT NOT NULL DEFAULT ''`,
+  `alkalom TEXT NOT NULL DEFAULT ''`,
+  `szamlazas_nev TEXT NOT NULL DEFAULT ''`,
+  `szamlazas_cim TEXT NOT NULL DEFAULT ''`,
+];
+
+export const BOVITES = ['keresek', 'foglalasok'].flatMap((tabla) => RESZLET_OSZLOPOK.map((o) => `ALTER TABLE ${tabla} ADD COLUMN ${o}`));
+
+const ALTER_RE = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/;
+
+/**
+ * A bővítés oszlopainak hozzáadása, ha hiányoznak. Az SQLite-ban nincs ADD COLUMN IF NOT EXISTS, ezért előbb
+ * megnézzük a meglévő oszlopokat. Ha egy másik isolate közben hozzáadta ugyanazt, a „duplicate column” hibát elnyeljük.
+ */
+export async function bovitesFuttat(db) {
+  const tablak = [...new Set(BOVITES.map((s) => ALTER_RE.exec(s)[1]))];
+  const meglevo = new Map();
+  for (const t of tablak) {
+    const r = await db.prepare(`SELECT name FROM pragma_table_info(?)`).bind(t).all();
+    meglevo.set(t, new Set((r.results || []).map((x) => x.name)));
+  }
+  for (const s of BOVITES) {
+    const [, tabla, oszlop] = ALTER_RE.exec(s);
+    if (meglevo.get(tabla).has(oszlop)) continue;
+    try {
+      await db.prepare(s).run();
+    } catch (e) {
+      if (!/duplicate column/i.test(String(e && e.message))) throw e;
+    }
+  }
+}
+
 const kesz = new WeakSet();
 
 export async function sema(db) {
   if (kesz.has(db)) return;
   await db.batch(SEMA.map((s) => db.prepare(s)));
+  await bovitesFuttat(db);
   kesz.add(db);
 }

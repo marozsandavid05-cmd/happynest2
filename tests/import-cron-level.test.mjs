@@ -89,7 +89,7 @@ test('import: a szallas.hu foglalása foglaltnak számít, ütközik; hibás let
   assert.deepEqual((await r.json()).napok.map((n) => n.allapot), ['erkezes', 'foglalt', 'tavozas']);
   const keres = await foglalasKeres(ctx(env, {
     method: 'POST', ut: '/api/foglalas-keres', fejlec: { Origin: ORIGIN },
-    body: { nev: 'David teszt', email: 'david.teszt@example.com', telefon: '+36201234567', erkezes: nap(4), tavozas: nap(6), felnott: 2, gyerek: 0, kutya: false, uzenet: '', adatkezeles: true, weboldal: '' },
+    body: { nev: 'David teszt', email: 'david.teszt@example.com', telefon: '+36201234567', erkezes: nap(4), tavozas: nap(6), felnott: 2, gyerek: 0, kutya: false, uzenet: '', adatkezeles: true, weboldal: '', erkezesIdo: '15:00', kozlekedes: 'egyeb' },
   }));
   assert.equal(keres.status, 409);
 

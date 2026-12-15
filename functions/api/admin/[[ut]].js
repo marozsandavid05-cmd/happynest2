@@ -19,7 +19,7 @@
 import { json, jsonOlvas, HttpError, metodusok } from '../../_lib/http.js';
 import { sema } from '../../_lib/sema.js';
 import { budapestiMa, napHozzaad, ervenyesDatum, napKulonbseg } from '../../_lib/datum.js';
-import { idoszakEllenoriz, telefonNormalizal, MAX_VENDEG } from '../../_lib/keres-ellenorzes.js';
+import { idoszakEllenoriz, telefonNormalizal, reszletekEllenoriz, MAX_VENDEG } from '../../_lib/keres-ellenorzes.js';
 import { normalizalEmail } from '../../_lib/email-cim.js';
 import {
   beallitasok, beallitasIr, beallitasEllenoriz, valtozott, titok, titokUj, utkozesVizsgal,
@@ -37,6 +37,11 @@ const szoveg = (v, max, mezo, nev) => {
   if (s.length > max) throw new HttpError(400, `${nev} legfeljebb ${max} karakter lehet.`, { mezo });
   return s;
 };
+
+// a foglalás bővített adatainak oszlopai (a keresek és a foglalasok táblában ugyanezek)
+const RESZLET_OSZLOPOK = 'erkezes_ido, kozlekedes, autok, gyerek_eletkor, kutya_info, alkalom, szamlazas_nev, szamlazas_cim';
+const reszletErtekek = (a) => [a.erkezesIdo, a.kozlekedes, a.autok, a.gyerekEletkor, a.kutyaInfo, a.alkalom, a.szamlazasNev, a.szamlazasCim];
+const reszletSorbol = (r) => [r.erkezes_ido, r.kozlekedes, r.autok, r.gyerek_eletkor, r.kutya_info, r.alkalom, r.szamlazas_nev, r.szamlazas_cim];
 
 const nincs = (mi) => new HttpError(404, `${mi} nem található, lehet, hogy közben törölték. Töltsd újra az oldalt.`);
 
@@ -57,9 +62,9 @@ async function attekintes(context) {
   const ma = budapestiMa();
   const regiHatar = Date.now() - 30 * 86400e3;
   const [k, f, l, b, imp, gn] = await Promise.all([
-    db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, uzenet, allapot, elutasitas_oka, letrehozva
+    db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, uzenet, allapot, elutasitas_oka, letrehozva, ${RESZLET_OSZLOPOK}
       FROM keresek WHERE allapot = 'fuggo' OR modositva >= ? ORDER BY allapot != 'fuggo', erkezes LIMIT 200`).bind(regiHatar).all(),
-    db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, forras
+    db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, forras, ${RESZLET_OSZLOPOK}
       FROM foglalasok WHERE torolve_at IS NULL AND tavozas >= ? ORDER BY erkezes LIMIT 300`).bind(napHozzaad(ma, -60)).all(),
     db.prepare(`SELECT id, tol, ig, ok FROM lezarasok WHERE torolve_at IS NULL AND ig >= ? ORDER BY tol LIMIT 200`).bind(napHozzaad(ma, -60)).all(),
     beallitasok(db),
@@ -108,9 +113,10 @@ async function visszaigazol(context, id) {
   const most = Date.now();
   await batchUtkozessel(db, [
     ejszakaFoglal(db, k.erkezes, k.tavozas, `f:${k.id}`),
-    db.prepare(`INSERT INTO foglalasok (id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, forras, keres_id, letrehozva, modositva)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'keres', ?, ?, ?)`)
-      .bind(k.id, k.nev, k.email, k.telefon, k.erkezes, k.tavozas, k.felnott, k.gyerek, k.kutya, k.uzenet ? `Vendég üzenete: ${k.uzenet}` : '', k.id, most, most),
+    db.prepare(`INSERT INTO foglalasok (id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, ${RESZLET_OSZLOPOK}, forras, keres_id, letrehozva, modositva)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'keres', ?, ?, ?)`)
+      .bind(k.id, k.nev, k.email, k.telefon, k.erkezes, k.tavozas, k.felnott, k.gyerek, k.kutya, k.uzenet ? `Vendég üzenete: ${k.uzenet}` : '',
+        ...reszletSorbol(k), k.id, most, most),
     db.prepare(`UPDATE keresek SET allapot = 'visszaigazolt', modositva = ? WHERE id = ? AND allapot = 'fuggo'`).bind(most, k.id),
     ...levelSorok(db, k.id, [vendegVisszaigazolva({ ...k, ejszakak: ejszakakSzama(k) })], most),
     ...sorbaUtasitasok(db, [k.id], most),
@@ -174,9 +180,11 @@ function foglalasAdat(d) {
   const felnott = szam(d.felnott, 'felnott');
   const gyerek = szam(d.gyerek, 'gyerek');
   if ((felnott || 0) + (gyerek || 0) > MAX_VENDEG) throw new HttpError(400, `A házban legfeljebb ${MAX_VENDEG} vendég fér el.`, { mezo: 'gyerek' });
+  const kutya = d.kutya === true ? 1 : 0;
   return {
-    nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya: d.kutya === true ? 1 : 0,
+    nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya,
     megjegyzes: szoveg(d.megjegyzes, 2000, 'megjegyzes', 'A megjegyzés'),
+    ...reszletekEllenoriz(d, { kotelezo: false, gyerek: gyerek || 0, kutya }),
   };
 }
 
@@ -190,9 +198,9 @@ async function foglalasUj(context) {
   const most = Date.now();
   await batchUtkozessel(db, [
     ejszakaFoglal(db, a.erkezes, a.tavozas, `f:${id}`),
-    db.prepare(`INSERT INTO foglalasok (id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, forras, letrehozva, modositva)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'kezi', ?, ?)`)
-      .bind(id, a.nev, a.email, a.telefon, a.erkezes, a.tavozas, a.felnott, a.gyerek, a.kutya, a.megjegyzes, most, most),
+    db.prepare(`INSERT INTO foglalasok (id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, ${RESZLET_OSZLOPOK}, forras, letrehozva, modositva)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'kezi', ?, ?)`)
+      .bind(id, a.nev, a.email, a.telefon, a.erkezes, a.tavozas, a.felnott, a.gyerek, a.kutya, a.megjegyzes, ...reszletErtekek(a), most, most),
     ...sorbaUtasitasok(db, [id], most),
     valtozott(db, most),
   ], KEZI_UTKOZES);
@@ -216,9 +224,10 @@ async function foglalasModosit(context, id) {
   await batchUtkozessel(db, [
     ejszakaFelszabadit(db, `f:${id}`),
     ejszakaFoglal(db, a.erkezes, a.tavozas, `f:${id}`),
-    db.prepare(`UPDATE foglalasok SET nev = ?, email = ?, telefon = ?, erkezes = ?, tavozas = ?, felnott = ?, gyerek = ?, kutya = ?, megjegyzes = ?, modositva = ?
+    db.prepare(`UPDATE foglalasok SET nev = ?, email = ?, telefon = ?, erkezes = ?, tavozas = ?, felnott = ?, gyerek = ?, kutya = ?, megjegyzes = ?,
+      erkezes_ido = ?, kozlekedes = ?, autok = ?, gyerek_eletkor = ?, kutya_info = ?, alkalom = ?, szamlazas_nev = ?, szamlazas_cim = ?, modositva = ?
       WHERE id = ? AND torolve_at IS NULL`)
-      .bind(a.nev, a.email, a.telefon, a.erkezes, a.tavozas, a.felnott, a.gyerek, a.kutya, a.megjegyzes, most, id),
+      .bind(a.nev, a.email, a.telefon, a.erkezes, a.tavozas, a.felnott, a.gyerek, a.kutya, a.megjegyzes, ...reszletErtekek(a), most, id),
     ...sorbaUtasitasok(db, [id], most),
     valtozott(db, most),
   ], KEZI_UTKOZES);

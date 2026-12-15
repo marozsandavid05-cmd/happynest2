@@ -19,6 +19,7 @@
 // Az esemény-azonosító determinisztikus (az elem azonosítójából), ezért egy elem nem kerülhet be kétszer.
 
 import { napHozzaad } from './datum.js';
+import { reszletek, reszletSorok } from './reszletek.js';
 
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
@@ -218,12 +219,14 @@ function idoszakEsemeny(r) {
 }
 
 function adatsorok(r) {
+  const x = reszletek(r);
   return [
     `Érkezés: ${r.erkezes} 14:00-tól`,
     `Távozás: ${r.tavozas} 10:00-ig`,
     r.felnott != null ? `Felnőtt: ${r.felnott}` : '',
     r.felnott != null ? `Gyerek: ${r.gyerek || 0}` : '',
-    `Kutya: ${r.kutya ? 'igen' : 'nem'}`,
+    `Kutya: ${r.kutya ? 'igen' : 'nem'}${r.kutya && x.kutyaInfo ? ` (${x.kutyaInfo})` : ''}`,
+    ...reszletSorok(r).filter(([c]) => c !== 'Kutya').map(([c, e]) => `${c}: ${e}`),
     r.telefon ? `Telefon: ${egysor(r.telefon)}` : '',
     r.email ? `E-mail: ${egysor(r.email)}` : '',
   ];

@@ -2,6 +2,7 @@
 // kimenni csak akkor mennek, ha a levélküldő be van kapcsolva (MAIL_PROVIDER, lásd mailer.js).
 
 import { magyarDatum } from './datum.js';
+import { reszletSorok } from './reszletek.js';
 
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const egysor = (s) => String(s ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim();
@@ -31,7 +32,7 @@ function osszerak(bekezdesek, adatsorok = []) {
 export function tulajUjKeres(k, { cimzett, adminUrl }) {
   const sorok = [
     ['Azonosító', k.id], ['Név', egysor(k.nev)], ['Telefon', k.telefon], ['E-mail', k.email],
-    ['Időszak', idoszak(k)], ['Vendégek', letszam(k)], ['Üzenet', k.uzenet || 'nincs'],
+    ['Időszak', idoszak(k)], ['Vendégek', letszam(k)], ...reszletSorok(k), ['Üzenet', k.uzenet || 'nincs'],
   ];
   const { szoveg, html } = osszerak([
     'Új foglalási kérés érkezett a weboldalról. A kérés még nem foglalás: az adminban visszaigazolhatod vagy elutasíthatod.',
@@ -46,7 +47,7 @@ export function vendegKeresMegerkezett(k) {
     `Kedves ${egysor(k.nev)}!`,
     'A kérésed megérkezett, hamarosan visszaigazoljuk e-mailben vagy telefonon.',
     'A foglalás nem végleges, amíg vissza nem igazoljuk.',
-  ], [['Azonosító', k.id], ['Időszak', idoszak(k)], ['Vendégek', letszam(k)]]);
+  ], [['Azonosító', k.id], ['Időszak', idoszak(k)], ['Vendégek', letszam(k)], ...reszletSorok(k)]);
   return { tipus: 'vendeg-keres-megerkezett', cimzett: k.email, targy: `Megkaptuk a foglalási kérésedet (${HAZ.nev})`, szoveg, html };
 }
 
@@ -57,7 +58,7 @@ export function vendegVisszaigazolva(k) {
     'Visszaigazoljuk a foglalásodat, várunk szeretettel.',
     'Érkezés 14:00 és 24:00 között, önállóan, a kulcsdobozzal. Távozás 10:00-ig.',
     `Ha bármi kérdésed van, hívj minket: ${HAZ.telefon}.`,
-  ], [['Azonosító', k.id], ['Időszak', idoszak(k)], ['Vendégek', letszam(k)], ['Cím', HAZ.cim]]);
+  ], [['Azonosító', k.id], ['Időszak', idoszak(k)], ['Vendégek', letszam(k)], ...reszletSorok(k), ['Cím', HAZ.cim]]);
   return { tipus: 'vendeg-visszaigazolva', cimzett: k.email, targy: `Visszaigazoltuk a foglalásodat (${HAZ.nev})`, szoveg, html };
 }
 

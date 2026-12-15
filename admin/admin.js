@@ -48,6 +48,28 @@
     if (r.felnott == null) return '';
     return r.felnott + ' felnőtt' + (r.gyerek ? ', ' + r.gyerek + ' gyerek' : '') + (r.kutya ? ', kutyával' : '');
   }
+  var KOZLEKEDES = { auto: 'autóval', tomegkozlekedes: 'tömegközlekedéssel', egyeb: 'egyéb módon' };
+  var ERKEZES_IDOK = (function () {
+    var t = [];
+    for (var o = 14; o <= 23; o++) t.push(o + ':00', o + ':30');
+    return t;
+  }());
+
+  /** A foglalás bővített adatai [címke, érték] párokként; ami nincs megadva, az kimarad. */
+  function reszletSorok(r) {
+    var sorok = [];
+    if (r.erkezes_ido) sorok.push(['Érkezés várható ideje', r.erkezes_ido + ' körül']);
+    if (r.kozlekedes) sorok.push(['Közlekedés', KOZLEKEDES[r.kozlekedes] || r.kozlekedes]);
+    if (r.kozlekedes === 'auto' && r.autok) sorok.push(['Autók száma', String(r.autok)]);
+    if (r.gyerek_eletkor) sorok.push(['Gyerekek életkora', r.gyerek_eletkor]);
+    if (r.kutya_info) sorok.push(['Kutya', r.kutya_info]);
+    if (r.alkalom) sorok.push(['Alkalom', r.alkalom]);
+    var szamla = [r.szamlazas_nev, r.szamlazas_cim].filter(Boolean).join(', ');
+    if (szamla) sorok.push(['Számlázás', szamla]);
+    else if (r.kozlekedes) sorok.push(['Számlázás', 'a foglaló nevére']);
+    return sorok;
+  }
+
   function idopont(ms) {
     return new Date(ms).toLocaleString('hu-HU', { timeZone: 'Europe/Budapest', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
@@ -144,6 +166,13 @@
     return urlap;
   }
 
+  function valaszto(cimke, nev, ertek, opciok, sugo) {
+    return h('label', null, cimke, sugo ? h('small', null, sugo) : null,
+      h('select', { name: nev }, opciok.map(function (o) {
+        return h('option', { value: o[0], selected: String(ertek == null ? '' : ertek) === o[0] || null }, o[1]);
+      })));
+  }
+
   function mezo(cimke, attrs, sugo) {
     var tag = attrs.tag || 'input';
     var a = Object.assign({}, attrs);
@@ -170,13 +199,14 @@
       h('p', { class: 'idoszak' }, idoszak(k.erkezes, k.tavozas)),
       adatlista([
         ['Vendégek', letszam(k)],
+      ].concat(reszletSorok(k), [
         ['Telefon', telLink(k.telefon)],
         ['E-mail', mailLink(k.email)],
         ['Üzenet', k.uzenet, 'uzenet-szoveg'],
         ['Elutasítás oka', k.elutasitas_oka, 'uzenet-szoveg'],
         ['Beérkezett', idopont(k.letrehozva)],
         ['Azonosító', k.id],
-      ]),
+      ])),
       gombok);
     if (k.allapot === 'fuggo') {
       var igen = h('button', { type: 'button', class: 'igen' }, 'Visszaigazolom');
@@ -231,6 +261,17 @@
       h('div', { class: 'ket-oszlop' },
         mezo('Telefon', { type: 'tel', name: 'telefon', value: f.telefon || '', autocomplete: 'off' }, 'nem kötelező'),
         mezo('E-mail', { type: 'email', name: 'email', value: f.email || '', autocomplete: 'off' }, 'nem kötelező')),
+      h('div', { class: 'ket-oszlop' },
+        valaszto('Érkezés várható ideje', 'erkezesIdo', f.erkezes_ido, [['', 'nem tudjuk']].concat(ERKEZES_IDOK.map(function (t) { return [t, t]; })), 'nem kötelező'),
+        valaszto('Közlekedés', 'kozlekedes', f.kozlekedes, [['', 'nem tudjuk'], ['auto', 'autóval'], ['tomegkozlekedes', 'tömegközlekedéssel'], ['egyeb', 'egyéb módon']], 'nem kötelező')),
+      h('div', { class: 'ket-oszlop' },
+        mezo('Autók száma', { type: 'number', name: 'autok', min: 1, max: 4, inputmode: 'numeric', value: f.autok ? f.autok : '' }, 'autóval érkezésnél, legfeljebb 4'),
+        mezo('Gyerekek életkora', { name: 'gyerekEletkor', maxlength: 100, value: f.gyerek_eletkor || '', autocomplete: 'off' }, 'ha van gyerek')),
+      mezo('Kutya', { name: 'kutyaInfo', maxlength: 200, value: f.kutya_info || '', autocomplete: 'off' }, 'hány kutya, mekkora; ha kutyával jön'),
+      mezo('Alkalom', { name: 'alkalom', maxlength: 100, value: f.alkalom || '', autocomplete: 'off' }, 'nem kötelező, például születésnap'),
+      h('div', { class: 'ket-oszlop' },
+        mezo('Számlázási név', { name: 'szamlazasNev', maxlength: 200, value: f.szamlazas_nev || '', autocomplete: 'off' }, 'ha üres, a vendég nevére'),
+        mezo('Számlázási cím', { name: 'szamlazasCim', maxlength: 200, value: f.szamlazas_cim || '', autocomplete: 'off' }, 'nem kötelező')),
       mezo('Megjegyzés', { tag: 'textarea', name: 'megjegyzes', maxlength: 2000, value: f.megjegyzes || '' }, 'például: szallas.hu-s foglalás, előleg fizetve'),
       h('div', { class: 'gombsor' }, h('button', { type: 'submit', class: 'igen' }, uj ? 'Foglalás felvétele' : 'Módosítás mentése')));
     return urlapKuld(urlap, function (d) {
@@ -242,7 +283,7 @@
     var kartya = h('li', { class: 'kartya' + (nyitva ? ' kiemelt' : ''), id: 'foglalas-' + f.id },
       h('div', { class: 'kartya-fej' }, h('h3', null, f.nev), h('span', { class: 'cimke ' + f.forras }, f.forras === 'keres' ? 'Weboldalról' : 'Kézi')),
       h('p', { class: 'idoszak' }, idoszak(f.erkezes, f.tavozas)),
-      adatlista([['Vendégek', letszam(f)], ['Telefon', telLink(f.telefon)], ['E-mail', mailLink(f.email)], ['Megjegyzés', f.megjegyzes, 'uzenet-szoveg']]));
+      adatlista([['Vendégek', letszam(f)]].concat(reszletSorok(f), [['Telefon', telLink(f.telefon)], ['E-mail', mailLink(f.email)], ['Megjegyzés', f.megjegyzes, 'uzenet-szoveg']])));
     var szerk = h('details', { class: 'panel szakasz', open: nyitva || null }, h('summary', null, 'Módosítás'), h('div', { class: 'belso' }, foglalasUrlap(f)));
     var torol = h('button', { type: 'button', class: 'nem' }, 'Foglalás törlése');
     torol.addEventListener('click', function (ev) {

@@ -40,7 +40,9 @@ function ctx(env, { method = 'GET', ut, body, fejlec = {}, params = {} }) {
 const kerTorzs = (valt = {}) => ({
   nev: 'David teszt', email: 'david.teszt@example.com', telefon: '06 20 123 4567',
   erkezes: nap(20), tavozas: nap(23), felnott: 2, gyerek: 0, kutya: true,
-  uzenet: 'Kutyával jövünk.', adatkezeles: true, weboldal: '', ...valt,
+  uzenet: 'Kutyával jövünk.', adatkezeles: true, weboldal: '',
+  erkezesIdo: '16:30', kozlekedes: 'auto', autok: 2, gyerekEletkor: '', kutyaInfo: '1 kis termetű kutya',
+  alkalom: 'születésnap', szamlazasNev: '', szamlazasCim: '', ...valt,
 });
 
 const kuld = (env, body, fejlec = {}) => foglalasKeres(ctx(env, { method: 'POST', ut: '/api/foglalas-keres', body, fejlec }));
@@ -284,4 +286,115 @@ test('iCal-export: csak érvényes kulccsal, a foglalás és a lezárás benne v
   assert.match(ics, new RegExp(`DTSTART;VALUE=DATE:${nap(5).replaceAll('-', '')}`));
   assert.match(ics, new RegExp(`DTEND;VALUE=DATE:${nap(11).replaceAll('-', '')}`));
   assert.ok(!/David teszt|201234567/.test(ics), 'név és telefon nem kerül a kifelé adott naptárba');
+});
+
+// ---------------------------------------------------------------- bővített foglalási adatok
+
+test('bővített adatok: a kérés elmenti őket, és a tulajdonos és a vendég levelében is benne vannak', async () => {
+  const env = kornyezet();
+  const r = await kuld(env, kerTorzs({ gyerek: 2, gyerekEletkor: '3 és 8 éves', szamlazasNev: 'David teszt Kft.', szamlazasCim: '7668 Gyód, Fő utca 1.' }));
+  assert.equal(r.status, 201);
+  const k = await env.DB.prepare('SELECT * FROM keresek').first();
+  assert.equal(k.erkezes_ido, '16:30');
+  assert.equal(k.kozlekedes, 'auto');
+  assert.equal(k.autok, 2);
+  assert.equal(k.gyerek_eletkor, '3 és 8 éves');
+  assert.equal(k.kutya_info, '1 kis termetű kutya');
+  assert.equal(k.alkalom, 'születésnap');
+  assert.equal(k.szamlazas_nev, 'David teszt Kft.');
+  assert.equal(k.szamlazas_cim, '7668 Gyód, Fő utca 1.');
+
+  const [tulaj, vendeg] = await outbox(env);
+  for (const resz of ['Érkezés várható ideje: 16:30 körül', 'Közlekedés: autóval', 'Autók száma: 2', 'Gyerekek életkora: 3 és 8 éves',
+    'Kutya: 1 kis termetű kutya', 'Alkalom: születésnap', 'Számlázás: David teszt Kft., 7668 Gyód, Fő utca 1.']) {
+    assert.ok(tulaj.szoveg.includes(resz), `tulaj levél: ${resz}`);
+    assert.ok(vendeg.szoveg.includes(resz), `vendég levél: ${resz}`);
+  }
+  assert.ok(tulaj.html.includes('Érkezés várható ideje') && tulaj.html.includes('16:30 körül'));
+});
+
+test('bővített adatok: tömegközlekedéssel 0 autó, számlázási adat nélkül „a foglaló nevére”', async () => {
+  const env = kornyezet();
+  assert.equal((await kuld(env, kerTorzs({ kozlekedes: 'tomegkozlekedes', autok: 3, kutya: false, kutyaInfo: '', alkalom: '' }))).status, 201);
+  const k = await env.DB.prepare('SELECT * FROM keresek').first();
+  assert.equal(k.autok, 0);
+  assert.equal(k.kutya_info, '');
+  const [tulaj] = await outbox(env);
+  assert.match(tulaj.szoveg, /Közlekedés: tömegközlekedéssel/);
+  assert.match(tulaj.szoveg, /Számlázás: a foglaló nevére/);
+  assert.ok(!/Autók száma|Alkalom:/.test(tulaj.szoveg));
+});
+
+test('bővített adatok: hiányzó vagy hibás mező 400 a mező nevével, és semmi nem mentődik', async () => {
+  const env = kornyezet();
+  const esetek = [
+    [{ erkezesIdo: undefined }, 'erkezesIdo'],
+    [{ erkezesIdo: '13:00' }, 'erkezesIdo'],
+    [{ erkezesIdo: '23:45' }, 'erkezesIdo'],
+    [{ kozlekedes: undefined }, 'kozlekedes'],
+    [{ kozlekedes: 'repulo' }, 'kozlekedes'],
+    [{ autok: 0 }, 'autok'],
+    [{ autok: 5 }, 'autok'],
+    [{ gyerek: 1, gyerekEletkor: '' }, 'gyerekEletkor'],
+    [{ kutyaInfo: ' ' }, 'kutyaInfo'],
+    [{ alkalom: 'x'.repeat(101) }, 'alkalom'],
+    [{ szamlazasNev: 'x'.repeat(201) }, 'szamlazasNev'],
+    [{ szamlazasCim: 'x'.repeat(201) }, 'szamlazasCim'],
+  ];
+  for (const [valt, mezo] of esetek) {
+    const r = await kuld(env, kerTorzs(valt));
+    assert.equal(r.status, 400, JSON.stringify(valt));
+    const j = await r.json();
+    assert.equal(j.mezo, mezo, JSON.stringify(valt));
+    assert.ok(j.hiba.length > 10 && /^[A-ZÁÉÍÓÖŐÚÜŰ]/.test(j.hiba), j.hiba);
+  }
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM keresek').first()).n, 0);
+});
+
+test('bővített adatok: az admin látja őket, és visszaigazoláskor a foglalásba és a vendég levelébe is átkerülnek', async () => {
+  const env = kornyezet();
+  const { azonosito } = await (await kuld(env, kerTorzs({ szamlazasNev: 'David teszt Kft.' }))).json();
+  const att = await (await adminHiv(env, 'GET', '/api/admin/attekintes')).json();
+  const k = att.keresek[0];
+  assert.deepEqual(
+    [k.erkezes_ido, k.kozlekedes, k.autok, k.gyerek_eletkor, k.kutya_info, k.alkalom, k.szamlazas_nev, k.szamlazas_cim],
+    ['16:30', 'auto', 2, '', '1 kis termetű kutya', 'születésnap', 'David teszt Kft.', ''],
+  );
+  assert.equal((await adminHiv(env, 'POST', `/api/admin/keres/${azonosito}/visszaigazol`, {})).status, 200);
+  const f = (await (await adminHiv(env, 'GET', '/api/admin/attekintes')).json()).foglalasok[0];
+  assert.deepEqual(
+    [f.erkezes_ido, f.kozlekedes, f.autok, f.kutya_info, f.alkalom, f.szamlazas_nev],
+    ['16:30', 'auto', 2, '1 kis termetű kutya', 'születésnap', 'David teszt Kft.'],
+  );
+  const l = (await outbox(env)).at(-1);
+  assert.equal(l.tipus, 'vendeg-visszaigazolva');
+  for (const resz of ['Érkezés várható ideje: 16:30 körül', 'Közlekedés: autóval', 'Autók száma: 2', 'Kutya: 1 kis termetű kutya', 'Számlázás: David teszt Kft.']) {
+    assert.ok(l.szoveg.includes(resz), resz);
+  }
+});
+
+test('kézi foglalás: a bővített adatok elhagyhatók, de ha megvannak, ellenőrizve mentődnek és módosíthatók', async () => {
+  const env = kornyezet();
+  const alapF = { nev: 'David teszt', erkezes: nap(5), tavozas: nap(7) };
+  const r = await adminHiv(env, 'POST', '/api/admin/foglalas', {
+    ...alapF, gyerek: 1, kutya: true, erkezesIdo: '18:00', kozlekedes: 'auto', autok: '1', gyerekEletkor: '5 éves', kutyaInfo: 'egy tacskó',
+    alkalom: 'évforduló', szamlazasNev: 'David teszt', szamlazasCim: '1111 Budapest, Teszt utca 1.',
+  });
+  assert.equal(r.status, 201);
+  const { id } = await r.json();
+  let f = await env.DB.prepare('SELECT * FROM foglalasok WHERE id = ?').bind(id).first();
+  assert.deepEqual([f.erkezes_ido, f.kozlekedes, f.autok, f.gyerek_eletkor, f.kutya_info, f.alkalom, f.szamlazas_cim],
+    ['18:00', 'auto', 1, '5 éves', 'egy tacskó', 'évforduló', '1111 Budapest, Teszt utca 1.']);
+
+  assert.equal((await adminHiv(env, 'PUT', `/api/admin/foglalas/${id}`, { ...alapF, kozlekedes: 'egyeb', erkezesIdo: '' })).status, 200);
+  f = await env.DB.prepare('SELECT * FROM foglalasok WHERE id = ?').bind(id).first();
+  assert.deepEqual([f.erkezes_ido, f.kozlekedes, f.autok, f.gyerek_eletkor, f.kutya_info, f.alkalom], [null, 'egyeb', 0, '', '', '']);
+
+  for (const [valt, mezo] of [[{ erkezesIdo: '10:00' }, 'erkezesIdo'], [{ kozlekedes: 'hajo' }, 'kozlekedes'], [{ kozlekedes: 'auto', autok: 7 }, 'autok'], [{ szamlazasCim: 'x'.repeat(201) }, 'szamlazasCim']]) {
+    const h = await adminHiv(env, 'POST', '/api/admin/foglalas', { nev: 'David teszt', erkezes: nap(20), tavozas: nap(21), ...valt });
+    assert.equal(h.status, 400, JSON.stringify(valt));
+    assert.equal((await h.json()).mezo, mezo);
+  }
+  // adat nélkül is felvehető (telefonos vendég)
+  assert.equal((await adminHiv(env, 'POST', '/api/admin/foglalas', { nev: 'David teszt', erkezes: nap(30), tavozas: nap(31) })).status, 201);
 });

@@ -49,7 +49,7 @@ Az adminban (**Beállítások**) van egy „A ti naptáratok a szallas.hu-nak”
 
 | Mikor | Esemény | Szín |
 |---|---|---|
-| Új kérés a weboldalról | Foglalási kérés · név · fő (a leírásban telefon, e-mail, gyerek, kutya, üzenet, admin-link) | sárga |
+| Új kérés a weboldalról | Foglalási kérés · név · fő (a leírásban telefon, e-mail, gyerek, kutya, érkezés várható ideje, közlekedés, autók száma, gyerekek életkora, alkalom, számlázás, üzenet, admin-link) | sárga |
 | Visszaigazolás után | Foglalás · név (ugyanaz az esemény, átalakul) | zöld |
 | Kézi foglalás az adminban | Foglalás · név | zöld |
 | Lezárt nap | Lezárva · ok (egész napos) | szürke |
@@ -80,6 +80,27 @@ npx wrangler d1 migrations apply happynest-foglalo --remote
 ```
 
 A séma első kéréskor magától is létrejön (`CREATE IF NOT EXISTS`), a migráció ettől függetlenül fusson le.
+
+### 2.1.1 Frissítés: bővített foglalási adatok (`0002_foglalasi_reszletek.sql`)
+
+A foglalási kérés ezeket is bekéri: az érkezés várható ideje (14:00 és 23:30 között, fél óránként), a közlekedés (autó, tömegközlekedés, egyéb), autóval az autók száma (1-4, a zárt parkolóban 4 fér el), gyerekkel a gyerekek életkora, kutyával a kutyák leírása, az alkalom és a számlázási név és cím (ez a kettő nem kötelező, üresen a foglaló nevére szól a számla). A migráció a `keresek` és a `foglalasok` táblát 8-8 oszloppal bővíti, a meglévő sorok megmaradnak.
+
+**Sorrend: ELŐBB a migráció, UTÁNA a kód kirakása.** A régi kód az új oszlopokkal is hibátlanul fut, ezért a migráció bármikor előre lefuttatható:
+
+```
+npx wrangler d1 migrations list happynest-foglalo --remote      (a 0002 a várakozók között)
+npx wrangler d1 migrations apply happynest-foglalo --remote
+npx wrangler d1 execute happynest-foglalo --remote --command "SELECT name FROM pragma_table_info('keresek')"   (a végén erkezes_ido ... szamlazas_cim)
+```
+
+Ha a kód előbb ment ki, az első kérés már hozzáadta az oszlopokat (a `sema()` a hiányzó oszlopokat pótolja), és a migráció `duplicate column name: erkezes_ido` hibával áll meg. Ilyenkor az adatbázis már jó, csak a migráció-naplóba kell beírni, hogy a 0002 lefutott:
+
+```
+npx wrangler d1 execute happynest-foglalo --remote --command "INSERT INTO d1_migrations (name) VALUES ('0002_foglalasi_reszletek.sql')"
+npx wrangler d1 migrations list happynest-foglalo --remote      (nincs várakozó migráció)
+```
+
+**A weboldal űrlapja és a backend együtt menjen ki.** Az új backend a régi űrlap kérését (érkezési idő és közlekedés nélkül) 400-zal elutasítja, a régi backend pedig az új mezőket nem menti el.
 
 ### 2.2 Google service account (a naptárhoz)
 
@@ -189,7 +210,7 @@ CRON_SECRET=<véletlen>
 ## 4. Végpontok röviden
 
 - `GET /api/naptar?tol&ig`: nyilvános foglaltság, legfeljebb 400 nap. Állapotok: `szabad`, `foglalt`, `erkezes`, `tavozas`, `csere`, `mult`. Csak a visszaigazolt foglalás, a lezárt nap és az importált foglalás számít, a függő kérés nem.
-- `POST /api/foglalas-keres`: foglalási kérés. Óránként IP-nként legfeljebb 5 érvényes kérés fogadható el; a `weboldal` mező honeypot.
+- `POST /api/foglalas-keres`: foglalási kérés. Óránként IP-nként legfeljebb 5 érvényes kérés fogadható el; a `weboldal` mező honeypot. Kötelező: `erkezesIdo` (`HH:MM`, 14:00 és 23:30 között, fél óránként), `kozlekedes` (`auto`, `tomegkozlekedes`, `egyeb`), autóval `autok` (1-4), gyerekkel `gyerekEletkor` (legfeljebb 100 karakter), kutyával `kutyaInfo` (legfeljebb 200 karakter). Nem kötelező: `alkalom` (100), `szamlazasNev`, `szamlazasCim` (200-200). Hibánál `400 { hiba, mezo }`.
 - `GET /api/naptar.ics?kulcs=…`: iCal-export a szallas.hu-nak és a Bookingnak, személyes adat nélkül.
 - `/api/admin/*`: admin, Access mögött.
 - `POST /api/cron/orankent`: az ütemező hívja, `X-Cron-Kulcs` fejléccel.

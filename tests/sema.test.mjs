@@ -1,8 +1,8 @@
-// A migrations/0001_alap.sql és a kódban lévő séma (functions/_lib/sema.js) egyezik, és a séma idempotens.
+// A migrations/*.sql és a kódban lévő séma (functions/_lib/sema.js) egyezik, és a séma idempotens.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SEMA, sema } from '../functions/_lib/sema.js';
+import { SEMA, BOVITES, sema, bovitesFuttat } from '../functions/_lib/sema.js';
 import { d1Utanzat } from './d1-utanzat.mjs';
 
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
@@ -12,6 +12,64 @@ test('a migráció pontosan a kódbeli séma utasításait tartalmazza', () => {
     .split('\n').filter((s) => !s.trim().startsWith('--')).join('\n');
   const utasitasok = sql.split(';').map(norm).filter(Boolean);
   assert.deepEqual(utasitasok, SEMA.map(norm));
+});
+
+test('a 0002-es migráció pontosan a kódbeli bővítés utasításait tartalmazza', () => {
+  const sql = readFileSync(new URL('../migrations/0002_foglalasi_reszletek.sql', import.meta.url), 'utf8')
+    .split('\n').filter((s) => !s.trim().startsWith('--')).join('\n');
+  const utasitasok = sql.split(';').map(norm).filter(Boolean);
+  assert.deepEqual(utasitasok, BOVITES.map(norm));
+  assert.equal(BOVITES.length, 16, 'nyolc új oszlop a keresek és a foglalasok táblában');
+});
+
+const UJ_OSZLOPOK = ['erkezes_ido', 'kozlekedes', 'autok', 'gyerek_eletkor', 'kutya_info', 'alkalom', 'szamlazas_nev', 'szamlazas_cim'];
+const oszlopok = async (db, tabla) => (await db.prepare(`SELECT name FROM pragma_table_info('${tabla}')`).all()).results.map((r) => r.name);
+
+test('régi (0001-es) adatbázis: a sema() hozzáadja az új oszlopokat, a meglévő sor megmarad, üres értékekkel', async () => {
+  const db = d1Utanzat();
+  await db.batch(SEMA.map((s) => db.prepare(s)));
+  await db.prepare(`INSERT INTO keresek (id, nev, email, telefon, erkezes, tavozas, felnott, letrehozva, modositva)
+    VALUES ('REGI0001', 'David teszt', 'david.teszt@example.com', '+36201234567', '2027-01-05', '2027-01-07', 2, 1, 1)`).run();
+  await db.prepare(`INSERT INTO foglalasok (id, nev, erkezes, tavozas, forras, letrehozva, modositva)
+    VALUES ('REGI0002', 'David teszt', '2027-02-05', '2027-02-07', 'kezi', 1, 1)`).run();
+  await sema(db);
+  for (const t of ['keresek', 'foglalasok']) {
+    const o = await oszlopok(db, t);
+    for (const uj of UJ_OSZLOPOK) assert.ok(o.includes(uj), `${t}.${uj}`);
+  }
+  const k = await db.prepare(`SELECT * FROM keresek WHERE id = 'REGI0001'`).first();
+  assert.equal(k.nev, 'David teszt');
+  assert.equal(k.erkezes_ido, null);
+  assert.equal(k.kozlekedes, null);
+  assert.equal(k.autok, null);
+  assert.equal(k.gyerek_eletkor, '');
+  assert.equal(k.szamlazas_cim, '');
+  assert.equal((await db.prepare(`SELECT nev FROM foglalasok WHERE id = 'REGI0002'`).first()).nev, 'David teszt');
+});
+
+test('a bővítés ismételten futtatva sem hibázik (két isolate egyszerre is futtathatja)', async () => {
+  const db = d1Utanzat();
+  await sema(db);
+  await bovitesFuttat(db);
+  const o = await oszlopok(db, 'keresek');
+  assert.equal(o.filter((x) => x === 'erkezes_ido').length, 1);
+  // ha a részleges állapotban csak néhány oszlop van meg, a hiányzók akkor is létrejönnek
+  const db2 = d1Utanzat();
+  await db2.batch(SEMA.map((s) => db2.prepare(s)));
+  await db2.prepare(BOVITES[0]).run();
+  await bovitesFuttat(db2);
+  for (const uj of UJ_OSZLOPOK) assert.ok((await oszlopok(db2, 'keresek')).includes(uj), uj);
+});
+
+test('az új oszlopok korlátai: közlekedés csak a három érték, autó 0 és 4 között', async () => {
+  const db = d1Utanzat();
+  await sema(db);
+  const beszur = (kozl, autok) => db.prepare(`INSERT INTO keresek (id, nev, email, telefon, erkezes, tavozas, felnott, kozlekedes, autok, letrehozva, modositva)
+    VALUES (?, 'David teszt', 'd@example.com', '+36201234567', '2027-01-05', '2027-01-07', 2, ?, ?, 1, 1)`).bind(`K${Math.random().toString(36).slice(2, 9).toUpperCase()}`, kozl, autok).run();
+  await beszur('auto', 4);
+  await beszur(null, null);
+  await assert.rejects(beszur('busz', 0), /CHECK/);
+  await assert.rejects(beszur('auto', 5), /CHECK/);
 });
 
 test('a séma kétszer futtatva sem hibázik, és a meglévő adat megmarad', async () => {
@@ -29,7 +87,7 @@ test('az ejszakak tábla elsődleges kulcsa megakadályozza a kettős foglalást
   await assert.rejects(db.prepare(`INSERT INTO ejszakak (ejszaka, forras) VALUES ('2027-01-05', 'f:B')`).run(), /UNIQUE/);
 });
 
-const BELSO_UTAK = ['/tests/vegpontok.test.mjs', '/functions/_lib/sema.js', '/migrations/0001_alap.sql', '/workers/ical-cron/wrangler.toml',
+const BELSO_UTAK = ['/tests/vegpontok.test.mjs', '/functions/_lib/sema.js', '/migrations/0001_alap.sql', '/migrations/0002_foglalasi_reszletek.sql', '/workers/ical-cron/wrangler.toml',
   '/package.json', '/package-lock.json', '/wrangler.toml', '/.dev.vars', '/.gitignore', '/README-FOGLALO.md', '/ekezet-jelentes.json',
   '/.git/config', '/.wrangler/cache/cf.json', '/node_modules/x/index.js'];
 

@@ -40,9 +40,11 @@ export const onRequest = metodusok({
     const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
     const keresAdat = { ...k, id };
     await db.batch([
-      db.prepare(`INSERT INTO keresek (id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, uzenet, allapot, letrehozva, modositva)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'fuggo', ?, ?)`)
-        .bind(id, k.nev, k.email, k.telefon, k.erkezes, k.tavozas, k.felnott, k.gyerek, k.kutya, k.uzenet, most, most),
+      db.prepare(`INSERT INTO keresek (id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, uzenet,
+        erkezes_ido, kozlekedes, autok, gyerek_eletkor, kutya_info, alkalom, szamlazas_nev, szamlazas_cim, allapot, letrehozva, modositva)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'fuggo', ?, ?)`)
+        .bind(id, k.nev, k.email, k.telefon, k.erkezes, k.tavozas, k.felnott, k.gyerek, k.kutya, k.uzenet,
+          k.erkezesIdo, k.kozlekedes, k.autok, k.gyerekEletkor, k.kutyaInfo, k.alkalom, k.szamlazasNev, k.szamlazasCim, most, most),
       ...levelSorok(db, id, [
         tulajUjKeres(keresAdat, { cimzett: b.ertesitesiCim, adminUrl: `${origin}/admin/#keres/${id}` }),
         vendegKeresMegerkezett(keresAdat),

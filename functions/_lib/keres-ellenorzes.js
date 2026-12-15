@@ -80,7 +80,71 @@ export function kerestEllenoriz(t, { ma, minEj = 1 }) {
   const uzenet = szoveg(t.uzenet);
   if (uzenet.length > 2000) throw mezoHiba('uzenet', 'Az üzenet legfeljebb 2000 karakter lehet.');
 
+  const kutya = t.kutya === true ? 1 : 0;
+  const reszletek = reszletekEllenoriz(t, { kotelezo: true, gyerek, kutya });
+
   if (t.adatkezeles !== true) throw mezoHiba('adatkezeles', 'A kérés elküldéséhez fogadd el az adatkezelési tájékoztatót.');
 
-  return { nev, email, telefon, erkezes, tavozas, ejszakak, felnott, gyerek, kutya: t.kutya === true ? 1 : 0, uzenet };
+  return { nev, email, telefon, erkezes, tavozas, ejszakak, felnott, gyerek, kutya, uzenet, ...reszletek };
+}
+
+export const KOZLEKEDES = ['auto', 'tomegkozlekedes', 'egyeb'];
+export const MAX_AUTO = 4;
+const ERKEZES_IDO_RE = /^(1[4-9]|2[0-3]):(00|30)$/;
+const egysoros = (v) => szoveg(v).replace(/\s+/g, ' ');
+
+function korlatos(v, max, mezo, uzenet) {
+  const s = egysoros(v);
+  if (s.length > max) throw mezoHiba(mezo, uzenet);
+  return s;
+}
+
+/**
+ * A foglalás bővített adatai (érkezés ideje, közlekedés, autók, gyerekek életkora, kutya, alkalom, számlázás).
+ * A nyilvános kérésnél (kotelezo: true) az érkezés ideje, a közlekedés, autóval az autók száma, gyerekkel az életkor,
+ * kutyával a kutya leírása kötelező. Az admin kézi foglalásánál (kotelezo: false) mind elhagyható, de amit megadnak,
+ * azt ugyanígy ellenőrizzük. A nem megadott időpont, közlekedés és autószám null.
+ * @param {object} t a beérkezett JSON
+ * @param {{ kotelezo: boolean, gyerek?: number|null, kutya?: number|boolean }} opts
+ */
+export function reszletekEllenoriz(t, { kotelezo, gyerek, kutya } = {}) {
+  const gyerekSzam = gyerek ?? (Number(t.gyerek) || 0);
+  const kutyaVan = kutya === undefined ? t.kutya === true : !!kutya;
+
+  let erkezesIdo = szoveg(t.erkezesIdo);
+  if (!erkezesIdo && !kotelezo) erkezesIdo = null;
+  else if (!erkezesIdo) throw mezoHiba('erkezesIdo', 'Add meg, nagyjából hánykor érkeztek (14:00 és 23:30 között). Ha később, írd meg az üzenetben.');
+  else if (!ERKEZES_IDO_RE.test(erkezesIdo)) {
+    throw mezoHiba('erkezesIdo', 'Az érkezés várható ideje 14:00 és 23:30 közötti egész vagy fél óra legyen. Ha később érkeztek, írd meg az üzenetben.');
+  }
+
+  let kozlekedes = szoveg(t.kozlekedes);
+  if (!kozlekedes && !kotelezo) kozlekedes = null;
+  else if (!KOZLEKEDES.includes(kozlekedes)) throw mezoHiba('kozlekedes', 'Add meg, mivel érkeztek: autóval, tömegközlekedéssel vagy másképp.');
+
+  let autok = kozlekedes === null ? null : 0;
+  if (kozlekedes === 'auto') {
+    const nyers = typeof t.autok === 'string' ? t.autok.trim() : t.autok;
+    if ((nyers === '' || nyers === null || nyers === undefined) && !kotelezo) autok = null;
+    else {
+      const n = typeof nyers === 'string' && nyers !== '' ? Number(nyers) : nyers;
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) throw mezoHiba('autok', `Add meg, hány autóval jöttök (1 és ${MAX_AUTO} között).`);
+      if (n > MAX_AUTO) throw mezoHiba('autok', `A zárt parkolóban legfeljebb ${MAX_AUTO} autó fér el. Ha többen jöttök, írd meg az üzenetben.`);
+      autok = n;
+    }
+  }
+
+  let gyerekEletkor = korlatos(t.gyerekEletkor, 100, 'gyerekEletkor', 'A gyerekek életkora legfeljebb 100 karakter lehet.');
+  if (gyerekSzam > 0 && !gyerekEletkor && kotelezo) throw mezoHiba('gyerekEletkor', 'Add meg a gyerekek életkorát, mert ettől függ az ár.');
+  if (!(gyerekSzam > 0)) gyerekEletkor = '';
+
+  let kutyaInfo = korlatos(t.kutyaInfo, 200, 'kutyaInfo', 'A kutyák leírása legfeljebb 200 karakter lehet.');
+  if (kutyaVan && !kutyaInfo && kotelezo) throw mezoHiba('kutyaInfo', 'Írd meg, hány kutya jön, és mekkorák.');
+  if (!kutyaVan) kutyaInfo = '';
+
+  const alkalom = korlatos(t.alkalom, 100, 'alkalom', 'Az alkalom legfeljebb 100 karakter lehet.');
+  const szamlazasNev = korlatos(t.szamlazasNev, 200, 'szamlazasNev', 'A számlázási név legfeljebb 200 karakter lehet.');
+  const szamlazasCim = korlatos(t.szamlazasCim, 200, 'szamlazasCim', 'A számlázási cím legfeljebb 200 karakter lehet.');
+
+  return { erkezesIdo, kozlekedes, autok, gyerekEletkor, kutyaInfo, alkalom, szamlazasNev, szamlazasCim };
 }

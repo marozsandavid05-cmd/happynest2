@@ -108,8 +108,12 @@ async function hiv(fn, env, { method = 'GET', ut, body, params = {}, admin: admi
 const kerTorzs = (valt = {}) => ({
   nev: 'David teszt', email: 'david.teszt@example.com', telefon: '+36 20 123 4567',
   erkezes: nap(20), tavozas: nap(23), felnott: 2, gyerek: 1, kutya: true,
-  uzenet: 'Későn érkezünk.', adatkezeles: true, weboldal: '', ...valt,
+  uzenet: 'Későn érkezünk.', adatkezeles: true, weboldal: '',
+  erkezesIdo: '21:30', kozlekedes: 'auto', autok: 3, gyerekEletkor: '7 éves', kutyaInfo: 'két nagy kutya',
+  alkalom: 'születésnap', szamlazasNev: '', szamlazasCim: '', ...valt,
 });
+const RESZLET_SOROK = ['Érkezés várható ideje: 21:30 körül', 'Közlekedés: autóval', 'Autók száma: 3', 'Gyerekek életkora: 7 éves',
+  'Kutya: igen (két nagy kutya)', 'Alkalom: születésnap', 'Számlázás: a foglaló nevére'];
 const kuld = (env, valt) => hiv(foglalasKeres, env, { method: 'POST', ut: '/api/foglalas-keres', body: kerTorzs(valt) });
 const adminHiv = (env, method, ut, body) => hiv(adminKapu, env, {
   method, ut, body, admin: true, params: { ut: ut.replace(/^\/api\/admin\/?/, '').split('/').filter(Boolean) },
@@ -130,7 +134,7 @@ test('új kérés: sárga „Foglalási kérés” esemény 14:00-tól 10:00-ig,
   assert.equal(e.colorId, SZIN.keres);
   assert.deepEqual(e.start, { dateTime: `${nap(20)}T14:00:00`, timeZone: 'Europe/Budapest' });
   assert.deepEqual(e.end, { dateTime: `${nap(23)}T10:00:00`, timeZone: 'Europe/Budapest' });
-  for (const resz of ['+36201234567', 'david.teszt@example.com', 'Gyerek: 1', 'Kutya: igen', 'Későn érkezünk.', `${ORIGIN}/admin/#keres/${azonosito}`]) {
+  for (const resz of ['+36201234567', 'david.teszt@example.com', 'Gyerek: 1', 'Kutya: igen', 'Későn érkezünk.', `${ORIGIN}/admin/#keres/${azonosito}`, ...RESZLET_SOROK]) {
     assert.ok(e.description.includes(resz), `a leírásban: ${resz}`);
   }
   assert.equal((await sor(env)).length, 0, 'a sikeres tétel kikerült a sorból');
@@ -145,6 +149,17 @@ test('visszaigazolás: ugyanaz az esemény alakul át zöld „Foglalás · <né
   assert.equal(e.summary, 'Foglalás · David teszt');
   assert.equal(e.colorId, SZIN.foglalas);
   assert.ok(google.hivasok.some((h) => h.method === 'PATCH'), 'frissítés, nem új esemény');
+  for (const resz of RESZLET_SOROK) assert.ok(e.description.includes(resz), `a foglalás leírásában: ${resz}`);
+});
+
+test('kézi foglalás bővített adatokkal: a leírásban csak a megadottak, számlázási adattal', async () => {
+  const env = kornyezet();
+  const { id } = await (await adminHiv(env, 'POST', '/api/admin/foglalas', {
+    nev: 'David teszt', erkezes: nap(5), tavozas: nap(7), erkezesIdo: '15:00', kozlekedes: 'tomegkozlekedes', szamlazasNev: 'David teszt Bt.',
+  })).json();
+  const d = google.esemenyek.get(esemenyAzonosito(id)).description;
+  for (const resz of ['Érkezés várható ideje: 15:00 körül', 'Közlekedés: tömegközlekedéssel', 'Számlázás: David teszt Bt.']) assert.ok(d.includes(resz), resz);
+  for (const nincs of ['Autók száma', 'Gyerekek életkora', 'Alkalom']) assert.ok(!d.includes(nincs), nincs);
 });
 
 test('elutasítás és törlés: az esemény törlődik a naptárból', async () => {
