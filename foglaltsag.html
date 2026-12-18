@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Foglaltság · HappyNest Vendégház, Gyód</title>
-<meta name="description" content="Mikor szabad a HappyNest vendégház Gyódon: foglaltsági naptár és foglalási kérés. Érkezés 14:00-tól, távozás 10:00-ig. Telefon: +36 20 372 6984.">
+<meta name="description" content="Mikor szabad a HappyNest vendégház Gyódon: foglaltsági naptár, árak és azonnali foglalás. Érkezés 14:00-tól, távozás 10:00-ig. Telefon: +36 20 372 6984.">
 <meta name="theme-color" content="#191A29">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23191A29'/%3E%3Cpath d='M6 26 16 6l10 20z' fill='none' stroke='%23E6E4EF' stroke-width='2.2' stroke-linejoin='round'/%3E%3Crect x='14' y='17' width='4' height='5' fill='%23E3B04B'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/hn.css?v=19">
+<link rel="stylesheet" href="css/hn.css?v=20">
 </head>
 <body class="p-fog">
 <a class="ugras" href="#tartalom">Ugrás a tartalomra</a>
@@ -32,7 +32,7 @@
 <header class="hos" data-vilag="ej">
   <div class="fo-blokk">
     <h1>Mikor szabad a ház</h1>
-    <p>Egyszerre egy társaság lakik nálunk. Válaszd ki a naptárban az érkezés és a távozás napját, és küldd el a foglalási kérésedet. E-mailben vagy telefonon visszaigazoljuk.</p>
+    <p>Egyszerre egy társaság lakik nálunk. Válaszd ki a naptárban az érkezés és a távozás napját. Az árat azonnal látod, és egy gombbal le is foglalhatod a házat. <a class="szoveg-link" href="#arak">Az árak</a></p>
   </div>
   <div class="orak">
     <div><b>14:00</b><span>az érkezés napján ekkortól a tiétek</span></div>
@@ -52,7 +52,7 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
     <div class="fg-app" hidden></div>
   </div>
   <form class="fg-urlap" novalidate hidden aria-labelledby="fu-cim">
-    <h3 id="fu-cim" class="fu-cim">Foglalási kérés</h3>
+    <h3 id="fu-cim" class="fu-cim">Foglalás</h3>
     <div class="fu-idoszak" id="fu-idoszak" tabindex="-1" aria-live="polite"><p class="fu-ures">Válaszd ki a naptárban az érkezés és a távozás napját.</p></div>
     <p class="fu-hiba" id="hiba-idoszak" hidden></p>
     <div class="fu-mezok">
@@ -67,13 +67,19 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
       <fieldset class="fu-csop">
         <legend class="fu-csop-cim">Kik jöttök</legend>
         <div class="fu-sor fu-sor-tars">
-          <p class="fu-mezo"><label for="fu-felnott">Felnőtt</label><input id="fu-felnott" name="felnott" type="number" min="1" max="8" step="1" value="2" inputmode="numeric" required aria-describedby="hiba-felnott"><span class="fu-hiba" id="hiba-felnott" hidden></span></p>
-          <p class="fu-mezo"><label for="fu-gyerek">Gyerek</label><input id="fu-gyerek" name="gyerek" type="number" min="0" max="7" step="1" value="0" inputmode="numeric" aria-describedby="hiba-gyerek"><span class="fu-hiba" id="hiba-gyerek" hidden></span></p>
-          <p class="fu-mezo fu-felt" id="fu-gyerekEletkor-mezo" hidden><label for="fu-gyerekEletkor">Gyerekek életkora</label><input id="fu-gyerekEletkor" name="gyerekEletkor" type="text" maxlength="100" placeholder="például 4 és 9 éves" aria-describedby="fu-gyerekEletkor-megj hiba-gyerekEletkor"><span class="fu-megj" id="fu-gyerekEletkor-megj">6 éves korig ingyenes.</span><span class="fu-hiba" id="hiba-gyerekEletkor" hidden></span></p>
+          <p class="fu-mezo"><label for="fu-felnott">Felnőtt</label><input id="fu-felnott" name="felnott" type="number" min="1" step="1" value="2" inputmode="numeric" required aria-describedby="hiba-felnott"><span class="fu-hiba" id="hiba-felnott" hidden></span></p>
+          <p class="fu-mezo"><label for="fu-gyerek">Gyerek</label><input id="fu-gyerek" name="gyerek" type="number" min="0" step="1" value="0" inputmode="numeric" aria-describedby="hiba-gyerek fu-letszam-megj"><span class="fu-hiba" id="hiba-gyerek" hidden></span></p>
+          <p class="fu-megj fu-letszam-megj" id="fu-letszam-megj">Nagyobb társaságnak egyedi árat adunk, hívj minket: <a href="tel:+36203726984">+36 20 372 6984</a></p>
+          <fieldset class="fu-mezo fu-felt fu-korok" id="fu-gyerekek-mezo" hidden aria-describedby="hiba-gyerekek"><legend>A gyerekek életkora</legend><div class="fu-kor-lista"></div><span class="fu-hiba" id="hiba-gyerekek" hidden></span></fieldset>
           <fieldset class="fu-mezo fu-kutya" aria-describedby="hiba-kutya"><legend>Kutya is jön?</legend><div class="fu-kapcs"><label><input type="radio" name="kutya" value="nem" checked><span>Nem</span></label><label><input type="radio" name="kutya" value="igen"><span>Igen</span></label></div><span class="fu-hiba" id="hiba-kutya" hidden></span></fieldset>
           <p class="fu-mezo fu-felt" id="fu-kutyaInfo-mezo" hidden><label for="fu-kutyaInfo">A kutyáról</label><input id="fu-kutyaInfo" name="kutyaInfo" type="text" maxlength="200" aria-describedby="fu-kutyaInfo-megj hiba-kutyaInfo"><span class="fu-megj" id="fu-kutyaInfo-megj">Hány kutya jön, és mekkora.</span><span class="fu-hiba" id="hiba-kutyaInfo" hidden></span></p>
         </div>
       </fieldset>
+      <section class="fu-ar" aria-labelledby="fu-ar-cim" data-allapot="ures">
+        <h4 id="fu-ar-cim" class="fu-csop-cim">Az ár</h4>
+        <div class="fu-ar-tart" aria-live="polite"><p class="fu-ures">Az árat a dátumok és a létszám megadása után mutatjuk.</p></div>
+        <p class="fu-hiba" id="hiba-ar" tabindex="-1" hidden></p>
+      </section>
       <fieldset class="fu-csop">
         <legend class="fu-csop-cim">Elérhetőség</legend>
         <p class="fu-mezo"><label for="fu-nev">Név</label><input id="fu-nev" name="nev" type="text" maxlength="100" autocomplete="name" required aria-describedby="hiba-nev"><span class="fu-hiba" id="hiba-nev" hidden></span></p>
@@ -90,12 +96,22 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
         </div></details>
       </fieldset>
       <p class="fu-csali" aria-hidden="true"><label for="fu-weboldal">Weboldal</label><input id="fu-weboldal" name="weboldal" type="text" tabindex="-1" autocomplete="off"></p>
-      <p class="fu-mezo fu-hozza"><label><input id="fu-adatkezeles" name="adatkezeles" type="checkbox" required aria-describedby="hiba-adatkezeles"> <span>Hozzájárulok, hogy a HappyNest Vendégház a megadott adataimat a foglalási kérés intézéséhez kezelje.</span></label><span class="fu-hiba" id="hiba-adatkezeles" hidden></span></p>
+      <p class="fu-mezo fu-hozza"><label><input id="fu-adatkezeles" name="adatkezeles" type="checkbox" required aria-describedby="hiba-adatkezeles"> <span>Hozzájárulok, hogy a HappyNest Vendégház a megadott adataimat a foglalás intézéséhez kezelje.</span></label><span class="fu-hiba" id="hiba-adatkezeles" hidden></span></p>
     </div>
-    <p class="fu-vegleges">A foglalás akkor végleges, ha visszaigazoltuk.</p>
-    <p class="fu-kuld"><button class="gomb" type="submit">Foglalási kérés küldése</button></p>
+    <p class="fu-vegleges" aria-live="polite" hidden></p>
+    <p class="fu-mezo fu-hozza fu-aszf"><label><input id="fu-aszf" name="aszf" type="checkbox" required aria-describedby="hiba-aszf"> <span>Elfogadom az <a class="szoveg-link" href="aszf.html" target="_blank" rel="noopener">ÁSZF-et</a> és a <a class="szoveg-link" href="aszf.html#lemondas" target="_blank" rel="noopener">lemondási feltételeket</a>.</span></label><span class="fu-hiba" id="hiba-aszf" hidden></span></p>
+    <p class="fu-kuld"><button class="gomb" type="submit">Lefoglalom</button></p>
+    <p class="fu-elfogad">A foglalás a gomb megnyomásával végleges. Az előleget a foglalás utáni 1 munkanapon belül kell befizetni, a maradékot érkezéskor.</p>
     <p class="fu-hiba fu-altalanos" id="hiba-altalanos" role="alert" hidden></p>
   </form>
+</section>
+
+<section class="arlista racs" id="arak" data-vilag="reggel" aria-labelledby="ar-cim" data-allapot="tolt">
+  <div class="al-fej">
+    <h2 id="ar-cim" class="cim-2" data-r>Árak</h2>
+    <p class="torzs" data-r>Az ár a házé, éjszakánként, a létszámtól függ. A foglalásnál a kiválasztott napokra pontosan kiszámoljuk.</p>
+  </div>
+  <div class="al-tart"><p class="al-ures">Az árat a dátum kiválasztása után mutatjuk, a foglalásnál.</p></div>
 </section>
 
 <section class="tudni racs" data-vilag="reggel" aria-labelledby="tu-cim">
@@ -104,10 +120,11 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
   <dl data-r>
     <dt>Érkezés</dt><dd>14:00 és 24:00 között, önállóan, a kulcsdobozzal</dd>
     <dt>Távozás</dt><dd>10:00-ig</dd>
-    <dt>Vendégek</dt><dd>legfeljebb 8 fő</dd>
-    <dt>Gyerek</dt><dd>6 éves korig ingyenes</dd>
+    <dt>Vendégek</dt><dd>legfeljebb 7 fő</dd>
     <dt>Háziállat</dt><dd>kutya és macska is jöhet</dd>
-    <dt>Fizetés</dt><dd>SZÉP-kártya: OTP, K&amp;H, MBH</dd>
+    <dt>Fizetés</dt><dd>készpénz, átutalás vagy SZÉP-kártya (OTP, K&amp;H, MBH); SZÉP-kártyával az előleget a kártyád kibocsátójának honlapján fizeted, ott keresd meg a HappyNest Vendégházat</dd>
+    <dt>Előleg</dt><dd>a foglalás utáni 1 munkanapon belül, a maradék érkezéskor</dd>
+    <dt>Szabályok</dt><dd><a class="szoveg-link" href="hazirend.html">Házirend és szauna</a></dd>
   </dl>
 </section>
 </main>
@@ -117,7 +134,7 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
     <div><h2>Telefon és e-mail</h2><p><a href="tel:+36203726984">+36 20 372 6984</a><br><a href="mailto:happynest.vendeghaz@gmail.com">happynest.vendeghaz@gmail.com</a></p></div>
     <div><h2>Cím</h2><p>7668 Gyód<br>Hrsz. 612/2<br>Pécstől 5 km</p></div>
     <div><h2>Oldalak</h2><ul><li><a href="index.html">Főoldal</a></li><li><a href="haz.html">A ház</a></li><li><a href="galeria.html">Galéria</a></li><li><a href="kornyek.html">Környék</a></li><li><a href="foglaltsag.html">Foglaltság</a></li><li><a href="kapcsolat.html">Kapcsolat</a></li></ul></div>
-    <div><h2>Tudnivaló</h2><p>Érkezés 14:00 és 24:00 között<br>Távozás 10:00-ig<br>SZÉP-kártya: OTP, K&amp;H, MBH</p></div>
+    <div><h2>Tudnivaló</h2><p>Érkezés 14:00 és 24:00 között<br>Távozás 10:00-ig<br>SZÉP-kártya: OTP, K&amp;H, MBH</p><ul class="lab-jogi"><li><a href="hazirend.html">Házirend és szauna</a></li><li><a href="aszf.html">ÁSZF és impresszum</a></li></ul></div>
   </div>
   <div class="lab-also"><span>HappyNest Vendégház · NTAK: MA25107793 · vendégház</span><span>Betűk: Sorts Mill Goudy és Gantari, SIL Open Font License</span></div>
 </footer>
@@ -125,7 +142,8 @@ Az aktuális szabad időpontokért hívj minket:</p><a href="tel:+36203726984">+
 <script src="js/vendor/gsap.min.js" defer></script>
 <script src="js/vendor/ScrollTrigger.min.js" defer></script>
 <script src="js/vendor/SplitText.min.js" defer></script>
-<script src="js/naptar.js?v=19" defer></script>
-<script src="js/hn.js?v=19" defer></script>
+<script src="js/foglalas-ar.js?v=20" defer></script>
+<script src="js/naptar.js?v=20" defer></script>
+<script src="js/hn.js?v=20" defer></script>
 </body>
 </html>
