@@ -2,9 +2,11 @@
 
 A weboldal mellé egy kis foglalási rendszer került:
 
-- a vendég a foglaltsági naptárban látja a szabad napokat és az árat, és **azonnal, véglegesen foglal** (`FOGLALAS_MOD=azonnali`, ez az alap);
-- a foglalás Csillag Google Naptárába kerül („Foglalás · név”, a leírásban az ár, az előleg és az előleg állapota), a vendég visszaigazoló levelet kap az árrészletezéssel, az előleggel és a lemondási feltételekkel;
-- Csillag az adminban (`/admin/`) jelöli, ha az előleg megérkezett, és ha kell, lemondja a foglalást (a napok felszabadulnak, a vendég levelet kap).
+- a vendég a foglaltsági naptárban látja a szabad napokat és az árat, és **azonnal foglal**: a napok rögtön foglaltak (`FOGLALAS_MOD=azonnali`, ez az alap), a foglalás az előleg beérkezésével válik véglegessé;
+- a foglalás Csillag Google Naptárába kerül („Foglalás · név”, a leírásban az ár, az előleg és az előleg állapota), a vendég „Foglalásodat rögzítettük” levelet kap az árrészletezéssel, az előleggel, a fizetés módjával és a lemondási feltételekkel;
+- Csillag az adminban (`/admin/`) jelöli, ha az előleg megérkezett: az első jelöléskor a vendég egyszer megkapja a „Foglalásod végleges” levelet (visszavonás és újrajelölés után sem másodszor);
+- ha az előleg a határidő napján 9:00-ig nincs jelölve, az óránkénti ütemező egyszer emlékeztetőt küld a vendégnek (a fizetési adatokkal; ha már fizetett, tekintse tárgytalannak). A határidő napján leadott foglalás nem kap emlékeztetőt;
+- ha az előleg nem érkezik meg, Csillag az adminban lemondja a foglalást (a napok felszabadulnak, a vendég levelet kap). Automatikus törlés nincs.
 
 A régi működés (foglalási kérés, amit Csillag igazol vissza) a `FOGLALAS_MOD=keres` beállítással visszakapcsolható, lásd 2.8.
 
@@ -87,7 +89,7 @@ A séma első kéréskor magától is létrejön (`CREATE IF NOT EXISTS`), a mig
 
 ### 2.1.1 Frissítés: bővített foglalási adatok (`0002_foglalasi_reszletek.sql`)
 
-A foglalási kérés ezeket is bekéri: az érkezés várható ideje (14:00 és 23:30 között, fél óránként), a közlekedés (autó, tömegközlekedés, egyéb), autóval az autók száma (1-4, a zárt parkolóban 4 fér el), gyerekkel a gyerekek életkora, kutyával a kutyák leírása, az alkalom és a számlázási név és cím (ez a kettő nem kötelező, üresen a foglaló nevére szól a számla). A migráció a `keresek` és a `foglalasok` táblát 8-8 oszloppal bővíti, a meglévő sorok megmaradnak.
+A foglalási kérés ezeket is bekéri: az érkezés várható ideje (14:00 és 23:30 között, fél óránként), a közlekedés (autó, tömegközlekedés, egyéb), autóval az autók száma (1-4, a zárt parkolóban 4 fér el), gyerekkel a gyerekek életkora, kutyával a kutyák leírása, az alkalom és a számlázási név és cím (ez a kettő nem kötelező, üresen a foglalást leadó nevére szól a számla). A migráció a `keresek` és a `foglalasok` táblát 8-8 oszloppal bővíti, a meglévő sorok megmaradnak.
 
 **Sorrend: ELŐBB a migráció, UTÁNA a kód kirakása.** A régi kód az új oszlopokkal is hibátlanul fut, ezért a migráció bármikor előre lefuttatható:
 
@@ -124,7 +126,7 @@ Az alapértékek (az ügyfél árlistája, 2026-12-17):
 - Legnagyobb létszám: 7 fő (az engedély szerint; a 8. főre nincs ár). Nagyobb társaságnál a foglalás 400-at ad: „Legfeljebb 7 fő foglalhat online. Nagyobb létszámnál hívj minket: +36 20 372 6984.”
 - Gyerek: 0-4 év ingyenes, 5-11 év 8 000 Ft éjszakánként, a fős árba nem számít bele (2 felnőtt és egy 7 éves = a 2 fős ár + 8 000 Ft éjszakánként); 12 évtől felnőttként számít. Az egység (éjszakánként vagy tartózkodásonként) és az, hogy a gyerek beleszámít-e a fős árba, az adminban állítható.
 - Előleg 50%, határidő a foglalást követő első munkanap (szombat, vasárnap kimarad), de legkésőbb az érkezés napja. Automatikus felszabadítás nincs.
-- Lemondási feltételek (az ügyfél válasza, 2026-12-18, a `0004` állítja be): 30 nappal az érkezés előtt díjmentes, 15-29 nappal a szállásdíj 50%-a, 14 napon belül a befizetett előleg (foglaló) nem jár vissza, és a teljes szállásdíj 100%-át kiszámlázzuk, meg nem jelenésnél a teljes szállásdíj. Szerkeszthető szöveg az adminban.
+- Lemondási feltételek (az ügyfél második válasza, 2026-12-18 18:16, a `0005` állítja be; előleg van, foglaló nincs): legalább 30 nappal az érkezés előtt díjmentes, a befizetett előleg visszajár; 15-29 nappal az előleg nem jár vissza; 14 napon belül az előleg nem jár vissza, és a teljes szállásdíjat kiszámlázzuk; meg nem jelenésnél a teljes szállásdíj fizetendő. Szerkeszthető szöveg az adminban.
 - Átutalás (a `0004` állítja be): Raiffeisen Bank, kedvezményezett Rákosa Péter, számlaszám 12072552-02028841-00100000. Az adminban szerkeszthető; ha a számlaszám üres, a vendég levele azt írja, hogy az átutalás adatairól külön tájékoztatunk.
 - A vendég levelében a fizetési módok: átutalás (a fenti adatokkal, a közleményben a foglalás azonosítójával), SZÉP-kártya (OTP, K&H, MBH: a vendég a kártyát kiadó bank honlapján megkeresi a HappyNest Vendégházat, és ott fizeti az előleget), készpénz a helyszínen a maradékra.
 
@@ -157,6 +159,24 @@ npx wrangler d1 execute happynest-foglalo --remote --command "SELECT kulcs, erte
 ```
 
 Az ÁSZF (`aszf.html`) lemondási táblázata a weboldal része; a 14 napon belüli sornak abban is szerepelnie kell, a levél és az ÁSZF ne mondjon mást.
+
+### 2.1.4 Frissítés: előleg-levelek és az új lemondási szöveg (`0005_eloleg_levelek.sql`)
+
+A migráció a `foglalasok` táblát két oszloppal bővíti: `eloleg_emlekezteto_at` (az előleg-emlékeztető sorba került) és `vegleges_level_at` (a „Foglalásod végleges” levél sorba került). Mindkettő a dupla küldés ellen van: az időbélyeg és a levél egy tranzakcióban íródik, és csak az a futás küld, amelyik az üres mezőt kitöltötte. A lemondási feltételeket csak akkor írja át az új szövegre, ha még a `0004` alapértéke, és az admin nem módosította (`modositva = 0`). A már megérkezettnek jelölt előlegű foglalás `vegleges_level_at`-et kap, így egy későbbi újrajelöléskor sem megy ki levél.
+
+```
+npx wrangler d1 migrations list happynest-foglalo --remote      (a 0005 a várakozók között)
+npx wrangler d1 migrations apply happynest-foglalo --remote
+npx wrangler d1 execute happynest-foglalo --remote --command "SELECT ertek, modositva FROM beallitasok WHERE kulcs = 'lemondasiFeltetelek'"
+```
+
+Ha a kód előbb ment ki, az első kérés már hozzáadta az oszlopokat és elvégezte a frissítést (a `sema()` pótolja), és a migráció `duplicate column name: eloleg_emlekezteto_at` hibával áll meg. Ilyenkor:
+
+```
+npx wrangler d1 execute happynest-foglalo --remote --command "INSERT INTO d1_migrations (name) VALUES ('0005_eloleg_levelek.sql')"
+```
+
+Az ÁSZF és a foglalási oldal lemondási szövege ugyanez legyen (a weboldal része).
 
 ### 2.2 Google service account (a naptárhoz)
 
@@ -215,9 +235,9 @@ Ellenőrzés curl-lel:
 
 Utána egy „David teszt” kérés a weboldalról. Meg kell jelennie Csillag naptárában, majd az adminban törölni kell.
 
-### 2.6 Óránkénti ütemező (iCal-import és Google-újrapróbálás)
+### 2.6 Óránkénti ütemező (iCal-import, Google-újrapróbálás, előleg-emlékeztető)
 
-A Pages-ben nincs cron, ezért egy külön kis Worker hívja óránként a `/api/cron/orankent` végpontot:
+A Pages-ben nincs cron, ezért egy külön kis Worker hívja óránként a `/api/cron/orankent` végpontot. Ez állítja sorba az előleg-emlékeztetőket is (a határidő napján 9:00 után, Europe/Budapest), ezért az ütemező nélkül emlékeztető sem megy ki:
 
 ```
 cd workers/ical-cron
@@ -230,7 +250,7 @@ A `workers/ical-cron/wrangler.toml` `FOGLALO_URL` értéke a Pages-cím. Saját 
 
 ### 2.7 Levélküldés
 
-Levélküldő nélkül a levelek csak az adatbázis `outbox` táblájába kerülnek. Azonnali módban a vendég visszaigazoló levele (ár, előleg, fizetés, lemondási feltételek) fontos, ezért a levélküldőnek bekapcsolva kell lennie. A beállítás:
+Levélküldő nélkül a levelek csak az adatbázis `outbox` táblájába kerülnek. Azonnali módban a vendég levelei (a „rögzítettük” levél az árral, előleggel, fizetéssel és lemondási feltételekkel, a „végleges” levél és az előleg-emlékeztető) fontosak, ezért a levélküldőnek bekapcsolva kell lennie. A beállítás:
 
 ```
 MAIL_PROVIDER = brevo  (vagy resend)
@@ -245,7 +265,7 @@ Bekapcsolás után az ütemező a még ki nem küldött leveleket is kiküldené
 
 `FOGLALAS_MOD` (Pages-változó vagy secret):
 
-- `azonnali` vagy üres (alap): a foglalás azonnal végleges, a napok foglaltak, az árat a szerver számolja (a kliens által küldött árat soha nem fogadja el), a vendég „Foglalásod visszaigazolva” levelet kap, Csillag „Új foglalás” levelet.
+- `azonnali` vagy üres (alap): a napok azonnal foglaltak, az árat a szerver számolja (a kliens által küldött árat soha nem fogadja el), a vendég „Foglalásodat rögzítettük” levelet kap, Csillag „Új foglalás” levelet. A foglalás az előleg beérkezésével végleges: Csillag az adminban jelöli, ekkor megy a vendégnek a „Foglalásod végleges” levél.
 - `keres`: a régi működés. A `POST /api/foglalas` és a `POST /api/foglalas-keres` foglalási kérést ment, a napok szabadok maradnak, amíg Csillag vissza nem igazolja.
 
 ```

@@ -1,7 +1,7 @@
 // A vendégnek és a tulajdonosnak szóló levelek szövege (HTML és sima szöveg). A levelek az outboxba kerülnek;
 // kimenni csak akkor mennek, ha a levélküldő be van kapcsolva (MAIL_PROVIDER, lásd mailer.js).
 
-import { magyarDatum } from './datum.js';
+import { magyarDatum, napKulonbseg } from './datum.js';
 import { reszletSorok } from './reszletek.js';
 import { ftSzoveg } from './arazas.js';
 
@@ -15,7 +15,8 @@ export const HAZ = {
   cim: '7668 Gyód, Hrsz. 612/2',
 };
 
-const idoszak = (k) => `${magyarDatum(k.erkezes)} és ${magyarDatum(k.tavozas)} között (${k.ejszakak} éjszaka)`;
+// az ellenőrzött kérésben van `ejszakak`, az adatbázis sorában nincs: ott a dátumokból számoljuk
+const idoszak = (k) => `${magyarDatum(k.erkezes)} és ${magyarDatum(k.tavozas)} között (${k.ejszakak ?? napKulonbseg(k.erkezes, k.tavozas)} éjszaka)`;
 const letszam = (k) => `${k.felnott} felnőtt${k.gyerek ? `, ${k.gyerek} gyerek` : ''}${k.kutya ? ', kutyával' : ''}`;
 
 const alairas = ['Üdvözlettel:', 'Csillag és Péter', `${HAZ.nev}, ${HAZ.telefon}`];
@@ -113,10 +114,9 @@ export function arSorok(a) {
   return sorok;
 }
 
-/** A vendégnek: a foglalás végleges, árrészletezéssel, előleggel, fizetéssel, lemondási feltételekkel és ÁSZF-linkkel. */
-export function vendegFoglalasVisszaigazolva(f, { ar, hatarido, b, origin }) {
-  const aszfUrl = `${String(origin || '').replace(/\/+$/, '')}/aszf`;
-  // az ügyfél válasza, 2026-12-18: átutalás, SZÉP-kártya a kibocsátó honlapján, készpénz a helyszínen
+// Az előleg befizetésének módja: a „rögzítettük” levélben és az előleg-emlékeztetőben ugyanez a blokk.
+// Az ügyfél válasza, 2026-12-18: átutalás, SZÉP-kártya a kibocsátó honlapján, készpénz a helyszínen.
+function fizetesBlokk(f, { eloleg, hatarido, b }) {
   const atutalas = b.bankszamla
     ? {
       bek: [`Átutalással: a közleménybe írd be a foglalás azonosítóját (${f.id}).`],
@@ -126,29 +126,69 @@ export function vendegFoglalasVisszaigazolva(f, { ar, hatarido, b, origin }) {
       ],
     }
     : { bek: ['Átutalással: az átutalás adatairól külön tájékoztatunk.'], sorok: [] };
+  return ['Fizetés', [
+    `Kérjük, az előleget (${ftSzoveg(eloleg)}) ${magyarDatum(hatarido)} végéig fizesd be, a fennmaradó összeget érkezéskor.`,
+    `Fizetési módok: ${FIZETESI_MODOK}.`,
+    ...atutalas.bek,
+  ], atutalas.sorok, [
+    `SZÉP-kártyával (OTP, K&H, MBH): a kártyát kiadó bank SZÉP-kártyás honlapján keresd meg a ${HAZ.nev}at, és ott fizesd be az előleget.`,
+    'Készpénzzel: a fennmaradó összeget érkezéskor, a helyszínen is kifizetheted.',
+  ]];
+}
+
+const ERKEZES = 'Érkezés 14:00 és 24:00 között, önállóan, a kulcsdobozzal. Távozás 10:00-ig.';
+
+/**
+ * A vendégnek, a foglaláskor: a napokat lefoglaltuk, a foglalás az előleg beérkezésével válik véglegessé.
+ * Árrészletezéssel, előleggel, fizetéssel, lemondási feltételekkel és ÁSZF-linkkel.
+ */
+export function vendegFoglalasRogzitve(f, { ar, hatarido, b, origin }) {
+  const aszfUrl = `${String(origin || '').replace(/\/+$/, '')}/aszf`;
   const { szoveg, html } = osszerak([
     `Kedves ${egysor(f.nev)}!`,
-    'A foglalásod végleges, a napokat lefoglaltuk.',
-    'Érkezés 14:00 és 24:00 között, önállóan, a kulcsdobozzal. Távozás 10:00-ig.',
+    'A napokat lefoglaltuk. A foglalásod az előleg beérkezésével válik véglegessé, erről külön levelet küldünk.',
+    ERKEZES,
   ], [['Azonosító', f.id], ['Időszak', idoszak(f)], ['Vendégek', letszam(f)], ...reszletSorok(f), ['Cím', HAZ.cim]], [
     ['Az ár részletezése', [], arSorok(ar)],
-    ['Fizetés', [
-      `Kérjük, az előleget (${ftSzoveg(ar.eloleg)}) ${magyarDatum(hatarido)} végéig fizesd be, a fennmaradó összeget érkezéskor.`,
-      `Fizetési módok: ${FIZETESI_MODOK}.`,
-      ...atutalas.bek,
-    ], atutalas.sorok, [
-      `SZÉP-kártyával (OTP, K&H, MBH): a kártyát kiadó bank SZÉP-kártyás honlapján keresd meg a ${HAZ.nev}at, és ott fizesd be az előleget.`,
-      'Készpénzzel: a fennmaradó összeget érkezéskor, a helyszínen is kifizetheted.',
-    ]],
+    fizetesBlokk(f, { eloleg: ar.eloleg, hatarido, b }),
     ['Lemondási feltételek', [b.lemondasiFeltetelek, {
       szoveg: `A foglalásra az Általános Szerződési Feltételek vonatkoznak: ${aszfUrl}`,
       html: `A foglalásra az <a href="${esc(aszfUrl)}" style="color:#22251C">Általános Szerződési Feltételek</a> vonatkoznak: ${esc(aszfUrl)}`,
     }, `Ha bármi kérdésed van, hívj minket: ${HAZ.telefon}.`]],
   ]);
-  return { tipus: 'vendeg-foglalas-visszaigazolva', cimzett: f.email, targy: `Foglalásod visszaigazolva (${HAZ.nev})`, szoveg, html };
+  return { tipus: 'vendeg-foglalas-rogzitve', cimzett: f.email, targy: `Foglalásodat rögzítettük (${HAZ.nev})`, szoveg, html };
 }
 
-/** A tulajdonosnak: új, végleges foglalás érkezett a weboldalról. */
+/** A vendégnek, az előleg első jelölésekor (admin): megkaptuk az előleget, a foglalás végleges. `f` a foglalasok sora. */
+export function vendegFoglalasVegleges(f) {
+  const { szoveg, html } = osszerak([
+    `Kedves ${egysor(f.nev)}!`,
+    `Megkaptuk az előleget (${ftSzoveg(f.eloleg)}), a foglalásod végleges.`,
+    ERKEZES,
+    `Ha bármi kérdésed van, hívj minket: ${HAZ.telefon}.`,
+  ], [
+    ['Azonosító', f.id], ['Időszak', idoszak(f)], ['Vendégek', letszam(f)], ['Cím', HAZ.cim],
+    ['Befizetett előleg', ftSzoveg(f.eloleg)], ['Érkezéskor fizetendő', ftSzoveg(Number(f.osszesen) - Number(f.eloleg))],
+  ]);
+  return { tipus: 'vendeg-foglalas-vegleges', cimzett: f.email, targy: `Foglalásod végleges (${HAZ.nev})`, szoveg, html };
+}
+
+/** A vendégnek, az előleg határidejének napján (ütemező): emlékeztető a befizetésre. `f` a foglalasok sora. */
+export function vendegElolegEmlekezteto(f, { b }) {
+  const { szoveg, html } = osszerak([
+    `Kedves ${egysor(f.nev)}!`,
+    `Emlékeztetünk, hogy a foglalásod előlegének befizetési határideje ma, ${magyarDatum(f.eloleg_hatarido)} van. A foglalásod az előleg beérkezésével válik véglegessé.`,
+    'Ha az előleget már befizetted, ezt a levelet tekintsd tárgytalannak.',
+  ], [
+    ['Azonosító', f.id], ['Időszak', idoszak(f)], ['Előleg', ftSzoveg(f.eloleg)], ['Befizetési határidő', magyarDatum(f.eloleg_hatarido)],
+  ], [
+    fizetesBlokk(f, { eloleg: f.eloleg, hatarido: f.eloleg_hatarido, b }),
+    ['Kérdésed van?', [`Hívj minket: ${HAZ.telefon}.`]],
+  ]);
+  return { tipus: 'vendeg-eloleg-emlekezteto', cimzett: f.email, targy: `Emlékeztető: ma jár le az előleg befizetési határideje (${HAZ.nev})`, szoveg, html };
+}
+
+/** A tulajdonosnak: új foglalás érkezett a weboldalról (a napok foglaltak, a vendég az előleggel lesz végleges). */
 export function tulajUjFoglalas(f, { ar, hatarido, cimzett, adminUrl }) {
   const sorok = [
     ['Azonosító', f.id], ['Név', egysor(f.nev)], ['Telefon', f.telefon], ['E-mail', f.email],
@@ -156,8 +196,8 @@ export function tulajUjFoglalas(f, { ar, hatarido, cimzett, adminUrl }) {
     ...arSorok(ar), ['Előleg befizetési határideje', magyarDatum(hatarido)],
   ];
   const { szoveg, html } = osszerak([
-    'Új foglalás érkezett a weboldalról. A foglalás végleges, a napok a naptárban foglaltak.',
-    'Ha az előleg megérkezett, az adminban jelöld. Ha a foglalás mégsem jön létre, az adminban le tudod mondani: a napok felszabadulnak, és a vendég levelet kap.',
+    'Új foglalás érkezett a weboldalról. A napok a naptárban foglaltak, a vendég a foglalás rögzítéséről és a fizetésről kapott levelet.',
+    'Ha az előleg megérkezett, az adminban jelöld: a vendég ekkor kapja meg a levelet arról, hogy a foglalása végleges. Ha a foglalás mégsem jön létre, az adminban le tudod mondani: a napok felszabadulnak, és a vendég levelet kap.',
     adminUrl ? `Admin: ${adminUrl}` : '',
   ].filter(Boolean), sorok);
   return { tipus: 'tulaj-uj-foglalas', cimzett, targy: `Új foglalás: ${egysor(f.nev)}, ${magyarDatum(f.erkezes)}`, szoveg, html };

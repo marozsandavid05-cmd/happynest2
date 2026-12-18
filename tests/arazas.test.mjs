@@ -27,11 +27,9 @@ test('alapértékek az ügyfél 2026-12-18-i válaszai szerint: átutalás a Rai
   assert.equal(ALAP_ARAZAS.bankszamla, '12072552-02028841-00100000');
   assert.equal(bankszamlaNormalizal(ALAP_ARAZAS.bankszamla), ALAP_ARAZAS.bankszamla, 'az alapérték átmegy az admin ellenőrzésén');
   const l = ALAP_ARAZAS.lemondasiFeltetelek;
-  assert.match(l, /legalább 30 nappal a lemondás díjmentes/);
-  assert.match(l, /15-29 nappal .* szállásdíj 50%-át/);
-  assert.match(l, /14 napon belül .* befizetett előleg \(foglaló\) nem jár vissza, .* teljes szállásdíj 100%-át kiszámlázzuk/);
-  assert.match(l, /Meg nem jelenés esetén a teljes szállásdíj \(100%\) fizetendő/);
-  assert.ok(!/vagy a foglaló 50%/.test(l), 'a 15-29 napos sáv a szállásdíj 50%-a, nem „vagy a foglaló”');
+  // az ügyfél második válasza (2026-12-18 18:16): előleg van, foglaló nincs, a 15-29 napos sávban az előleg nem jár vissza
+  assert.equal(l, 'Az érkezés előtt legalább 30 nappal a lemondás díjmentes, a befizetett előleg teljes összege visszajár. Az érkezés előtt 15-29 nappal történő lemondásnál a befizetett előleg nem jár vissza. Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg nem jár vissza, és a teljes szállásdíjat kiszámlázzuk. Meg nem jelenés esetén a teljes szállásdíj fizetendő.');
+  assert.ok(!/foglaló/i.test(l), 'a „foglaló” szó sehol');
   assert.deepEqual(arazasEllenoriz({ lemondasiFeltetelek: l, bankszamla: ALAP_ARAZAS.bankszamla, bank: ALAP_ARAZAS.bank }),
     { lemondasiFeltetelek: l, bankszamla: ALAP_ARAZAS.bankszamla, bank: ALAP_ARAZAS.bank });
 });

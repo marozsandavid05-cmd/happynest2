@@ -7,7 +7,8 @@
 //   POST   foglalas                       kézi foglalás (telefonos, szallas.hu-s vendég)
 //   PUT    foglalas/:id                   módosítás
 //   DELETE foglalas/:id                   törlés levél nélkül (például elírt kézi foglalás)
-//   POST   foglalas/:id/eloleg { megerkezett: true|false }   az előleg megérkezett (vagy a jelölés visszavonása)
+//   POST   foglalas/:id/eloleg { megerkezett: true|false }   az előleg megérkezett (vagy a jelölés visszavonása); az első
+//                                            jelöléskor a vendég egyszer megkapja a „Foglalásod végleges” levelet
 //   POST   foglalas/:id/lemond { indok? }  lemondás: a napok felszabadulnak, a vendég levelet kap
 //   POST   lezaras { tol, ig, ok }        nap vagy napok lezárása (karbantartás, saját használat)
 //   DELETE lezaras/:id
@@ -29,8 +30,8 @@ import {
   beallitasok, beallitasIr, beallitasEllenoriz, valtozott, titok, titokUj, utkozesVizsgal,
   ejszakaFoglal, ejszakaFelszabadit, batchUtkozessel, ujAzonosito,
 } from '../../_lib/tarolo.js';
-import { levelSorok, hatterKuldes } from '../../_lib/mailer.js';
-import { vendegVisszaigazolva, vendegElutasitva, vendegFoglalasLemondva } from '../../_lib/levelek.js';
+import { levelSorok, levelSorokHa, hatterKuldes } from '../../_lib/mailer.js';
+import { vendegVisszaigazolva, vendegElutasitva, vendegFoglalasLemondva, vendegFoglalasVegleges } from '../../_lib/levelek.js';
 import { arazasOsszhang } from '../../_lib/arazas.js';
 import { sorbaUtasitasok, naptarHatter, naptarSzinkron, naptarAllapot, bekotve } from '../../_lib/gnaptar.js';
 import { importFuttat, cimRovid } from '../../_lib/ical-import.js';
@@ -258,16 +259,27 @@ async function foglalasTorol(context, id) {
 
 async function eloleg(context, id) {
   const db = context.env.DB;
-  await foglalasBetolt(db, id);
+  const f = await foglalasBetolt(db, id);
   const d = await jsonOlvas(context.request);
   if (typeof d.megerkezett !== 'boolean') throw new HttpError(400, 'Jelöld, hogy az előleg megérkezett-e.', { mezo: 'megerkezett' });
   const most = Date.now();
-  await db.batch([
+  // A „Foglalásod végleges” levél csak az első jelöléskor megy (NULL → érték), csak weboldalas foglalásnál (van előleg)
+  // és e-mail-címmel. A feltételt az adatbázis dönti el ugyanabban a tranzakcióban, a jelölés előtti állapotból:
+  // a vegleges_level_at egyszer íródik, visszavonás és újrajelölés után sem megy ki másodszor.
+  const veglegesLevel = d.megerkezett && f.email && f.eloleg != null ? [
+    db.prepare(`UPDATE foglalasok SET vegleges_level_at = ? WHERE id = ? AND torolve_at IS NULL AND eloleg IS NOT NULL
+      AND eloleg_megerkezett IS NULL AND vegleges_level_at IS NULL`).bind(most, id),
+    ...levelSorokHa(db, id, [vendegFoglalasVegleges(f)], most, `EXISTS (SELECT 1 FROM foglalasok WHERE id = ? AND vegleges_level_at = ?)`, [id, most]),
+  ] : [];
+  const ered = await db.batch([
+    ...veglegesLevel,
     db.prepare(`UPDATE foglalasok SET eloleg_megerkezett = ?, modositva = ? WHERE id = ? AND torolve_at IS NULL`).bind(d.megerkezett ? most : null, most, id),
     ...sorbaUtasitasok(db, [id], most),
   ]);
+  const level = veglegesLevel.length > 0 && Number(ered[0].meta && ered[0].meta.changes) > 0;
   naptarHatter(context, context.env, db, [id], { origin: origin(context) });
-  return json({ ok: true, elolegMegerkezett: d.megerkezett ? most : null });
+  if (level) hatterKuldes(context, context.env, db);
+  return json({ ok: true, elolegMegerkezett: d.megerkezett ? most : null, level });
 }
 
 async function lemond(context, id) {

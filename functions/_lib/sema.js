@@ -81,20 +81,43 @@ export const ARAZAS_SOROK_0003 = alapSorok(Object.fromEntries(
 // Az ügyfél 2026-12-18-i válaszai (migrations/0004_ugyfel_alapertekek.sql, ugyanez a szöveg): a lemondási feltételek a
 // 14 napon belüli szabállyal, és az átutalás adatai. Csak azt az értéket írja át, ami még a 0003-as alapérték, és amit
 // az admin nem módosított (modositva = 0); az új `bank` kulcsot beírja, ha még nincs.
+const ALAP_0004 = {
+  ...ALAP_0003,
+  lemondasiFeltetelek: 'Az érkezés előtt legalább 30 nappal a lemondás díjmentes, a befizetett előleg teljes összege visszajár. '
+    + 'Az érkezés előtt 15-29 nappal történő lemondásnál a szállásdíj 50%-át kell kötbérként megfizetni. '
+    + 'Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg (foglaló) nem jár vissza, és a teljes szállásdíj 100%-át kiszámlázzuk. '
+    + 'Meg nem jelenés esetén a teljes szállásdíj (100%) fizetendő.',
+};
+const atiras = (k, uj, regi) =>
+  `UPDATE beallitasok SET ertek = ${sqlSzoveg(JSON.stringify(uj))} WHERE kulcs = ${sqlSzoveg(k)} AND modositva = 0 AND ertek = ${sqlSzoveg(JSON.stringify(regi))}`;
+
 export const FRISSITES_0004 = [
-  ...Object.entries(ALAP_0003).map(([k, regi]) =>
-    `UPDATE beallitasok SET ertek = ${sqlSzoveg(JSON.stringify(ALAP_ARAZAS[k]))} WHERE kulcs = ${sqlSzoveg(k)} AND modositva = 0 AND ertek = ${sqlSzoveg(JSON.stringify(regi))}`),
+  ...Object.entries(ALAP_0003).map(([k, regi]) => atiras(k, k === 'lemondasiFeltetelek' ? ALAP_0004[k] : ALAP_ARAZAS[k], regi)),
   ...alapSorok({ bank: ALAP_ARAZAS.bank }),
+];
+
+// Az ügyfél második válasza, 2026-12-18 18:16 (migrations/0005_eloleg_levelek.sql, ugyanez a szöveg):
+// - két új oszlop: eloleg_emlekezteto_at (az előleg-emlékeztető sorba került, egyszer foglalásonként) és
+//   vegleges_level_at (a „Foglalásod végleges” levél sorba került, az első előleg-jelöléskor, egyszer);
+// - a lemondási feltételek új szövege (csak előleg van), csak a 0004-es, érintetlen alapértéket írja át;
+// - a már jelölt előlegű foglalás vegleges_level_at-et kap, hogy egy későbbi újrajelölés ne küldjön levelet.
+export const BOVITES_0005 = [
+  `ALTER TABLE foglalasok ADD COLUMN eloleg_emlekezteto_at INTEGER`,
+  `ALTER TABLE foglalasok ADD COLUMN vegleges_level_at INTEGER`,
+];
+export const FRISSITES_0005 = [
+  atiras('lemondasiFeltetelek', ALAP_ARAZAS.lemondasiFeltetelek, ALAP_0004.lemondasiFeltetelek),
+  `UPDATE foglalasok SET vegleges_level_at = eloleg_megerkezett WHERE eloleg_megerkezett IS NOT NULL AND vegleges_level_at IS NULL`,
 ];
 
 const ALTER_RE = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/;
 
 /**
- * A bővítések (0002, 0003) oszlopainak hozzáadása, ha hiányoznak. Az SQLite-ban nincs ADD COLUMN IF NOT EXISTS, ezért
+ * A bővítések (0002, 0003, 0005) oszlopainak hozzáadása, ha hiányoznak. Az SQLite-ban nincs ADD COLUMN IF NOT EXISTS, ezért
  * előbb megnézzük a meglévő oszlopokat. Ha egy másik isolate közben hozzáadta ugyanazt, a „duplicate column” hibát elnyeljük.
  */
 export async function bovitesFuttat(db) {
-  const osszes = [...BOVITES, ...BOVITES_0003];
+  const osszes = [...BOVITES, ...BOVITES_0003, ...BOVITES_0005];
   const tablak = [...new Set(osszes.map((s) => ALTER_RE.exec(s)[1]))];
   const meglevo = new Map();
   for (const t of tablak) {
@@ -118,6 +141,6 @@ export async function sema(db) {
   if (kesz.has(db)) return;
   await db.batch(SEMA.map((s) => db.prepare(s)));
   await bovitesFuttat(db);
-  await db.batch([...ARAZAS_ALAP_SOROK, ...FRISSITES_0004].map((s) => db.prepare(s)));
+  await db.batch([...ARAZAS_ALAP_SOROK, ...FRISSITES_0004, ...FRISSITES_0005].map((s) => db.prepare(s)));
   kesz.add(db);
 }

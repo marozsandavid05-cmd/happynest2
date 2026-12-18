@@ -113,7 +113,7 @@ const kerTorzs = (valt = {}) => ({
   alkalom: 'születésnap', szamlazasNev: '', szamlazasCim: '', ...valt,
 });
 const RESZLET_SOROK = ['Érkezés várható ideje: 21:30 körül', 'Közlekedés: autóval', 'Autók száma: 3', 'Gyerekek életkora: 7 éves',
-  'Kutya: igen (két nagy kutya)', 'Alkalom: születésnap', 'Számlázás: a foglaló nevére'];
+  'Kutya: igen (két nagy kutya)', 'Alkalom: születésnap', 'Számlázás: a foglalást leadó nevére'];
 const kuld = (env, valt) => hiv(foglalasKeres, env, { method: 'POST', ut: '/api/foglalas-keres', body: kerTorzs(valt) });
 const adminHiv = (env, method, ut, body) => hiv(adminKapu, env, {
   method, ut, body, admin: true, params: { ut: ut.replace(/^\/api\/admin\/?/, '').split('/').filter(Boolean) },

@@ -185,7 +185,9 @@ test('0003-as alapértékekkel futó adatbázis: a 0004 (a migrációs fájl) á
   assert.equal(await ertek(db, 'bankszamla'), '12072552-02028841-00100000');
   assert.equal(await ertek(db, 'kedvezmenyezett'), 'Rákosa Péter');
   assert.equal(await ertek(db, 'bank'), 'Raiffeisen Bank');
-  assert.equal(await ertek(db, 'lemondasiFeltetelek'), ALAP_ARAZAS.lemondasiFeltetelek);
+  // a 0004 a 2026-12-18 délutáni szöveget írja be; a mai alapértéket a 0005 állítja be (lásd lent)
+  assert.match(await ertek(db, 'lemondasiFeltetelek'), /^Az érkezés előtt legalább 30 nappal .* 14 napon belül .* \(foglaló\) nem jár vissza/);
+  assert.notEqual(await ertek(db, 'lemondasiFeltetelek'), ALAP_ARAZAS.lemondasiFeltetelek);
 
   const kezi = await alap();
   await kezi.prepare(`UPDATE beallitasok SET ertek = '"11773016-11111018-00000000"', modositva = 5 WHERE kulcs = 'bankszamla'`).run();
@@ -212,4 +214,52 @@ test('0003-as alapértékekkel futó adatbázis: a sema() is elvégzi a 0004-es 
   for (const k of ['bank', 'kedvezmenyezett', 'bankszamla', 'lemondasiFeltetelek', 'gyerekDij', 'gyerekFonek', 'maxVendeg']) {
     assert.deepEqual(await ertek(uj, k), ALAP_ARAZAS[k], k);
   }
+});
+
+// ---------------------------------------------------------------- 0005: az ügyfél második válasza (2026-12-18 18:16)
+
+test('a 0005-ös migráció pontosan a kódbeli bővítés és frissítés utasításait tartalmazza', async () => {
+  const { BOVITES_0005, FRISSITES_0005 } = await import('../functions/_lib/sema.js');
+  const utasitasok = sqlUtasitasok('0005_eloleg_levelek.sql');
+  assert.deepEqual(utasitasok, [...BOVITES_0005, ...FRISSITES_0005].map(norm));
+  assert.deepEqual(BOVITES_0005.map((s) => /ADD COLUMN (\w+)/.exec(s)[1]), ['eloleg_emlekezteto_at', 'vegleges_level_at']);
+  const lemondas = utasitasok.filter((s) => s.includes(`kulcs = 'lemondasiFeltetelek'`));
+  assert.equal(lemondas.length, 1);
+  assert.match(lemondas[0], /^UPDATE beallitasok SET ertek = .* WHERE kulcs = 'lemondasiFeltetelek' AND modositva = 0 AND ertek = .*$/);
+});
+
+test('0004-es alapértékkel futó adatbázis: a 0005 (a fájl és a sema() is) átírja a lemondást, az admin által módosítottat nem', async () => {
+  const { BOVITES_0003, ARAZAS_SOROK_0003 } = await import('../functions/_lib/sema.js');
+  const { ALAP_ARAZAS } = await import('../functions/_lib/arazas.js');
+  const alap = async () => {
+    const db = d1Utanzat();
+    await db.batch([...SEMA, ...BOVITES, ...BOVITES_0003, ...ARAZAS_SOROK_0003, ...sqlUtasitasok('0004_ugyfel_alapertekek.sql')].map((s) => db.prepare(s)));
+    return db;
+  };
+  const regi = await alap();
+  assert.match(await ertek(regi, 'lemondasiFeltetelek'), /\(foglaló\)/, 'a 0004-es szöveg az alap');
+  await regi.batch(sqlUtasitasok('0005_eloleg_levelek.sql').map((s) => regi.prepare(s)));
+  assert.equal(await ertek(regi, 'lemondasiFeltetelek'), ALAP_ARAZAS.lemondasiFeltetelek);
+  assert.ok(!/foglaló/i.test(ALAP_ARAZAS.lemondasiFeltetelek));
+  for (const o of ['eloleg_emlekezteto_at', 'vegleges_level_at']) assert.ok((await oszlopok(regi, 'foglalasok')).includes(o), o);
+
+  const sajat = await alap();
+  await sajat.prepare(`UPDATE beallitasok SET ertek = '"Saját szöveg"', modositva = 5 WHERE kulcs = 'lemondasiFeltetelek'`).run();
+  await sema(sajat);
+  assert.equal(await ertek(sajat, 'lemondasiFeltetelek'), 'Saját szöveg');
+
+  const semaval = await alap();
+  await sema(semaval);
+  assert.equal(await ertek(semaval, 'lemondasiFeltetelek'), ALAP_ARAZAS.lemondasiFeltetelek);
+});
+
+test('0005: a korábban jelölt előlegű foglalás vegleges_level_at-et kap (újrajelöléskor ne menjen levél), a jelöletlen nem', async () => {
+  const db = d1Utanzat();
+  await sema(db);
+  await db.prepare(`INSERT INTO foglalasok (id, nev, erkezes, tavozas, forras, letrehozva, modositva, eloleg, eloleg_megerkezett)
+    VALUES ('JELOLT01', 'David teszt', '2027-02-05', '2027-02-07', 'keres', 1, 1, 1000, 777), ('JELOLET2', 'David teszt', '2027-03-05', '2027-03-07', 'keres', 1, 1, 1000, NULL)`).run();
+  const { FRISSITES_0005 } = await import('../functions/_lib/sema.js');
+  await db.batch(FRISSITES_0005.map((s) => db.prepare(s)));
+  assert.equal(await db.prepare(`SELECT vegleges_level_at FROM foglalasok WHERE id = 'JELOLT01'`).first('vegleges_level_at'), 777);
+  assert.equal(await db.prepare(`SELECT vegleges_level_at FROM foglalasok WHERE id = 'JELOLET2'`).first('vegleges_level_at'), null);
 });

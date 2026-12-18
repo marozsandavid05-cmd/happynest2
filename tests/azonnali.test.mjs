@@ -236,7 +236,7 @@ test('árlista: GET /api/arlista az admin ártáblájából, 5 perces gyorsító
   assert.equal((await arlistaVegpont(ctx(env, { method: 'POST', ut: '/api/arlista', body: {} }))).status, 405);
 });
 
-test('levelek: a vendég „visszaigazolva” levele árrészletezéssel, előleggel, határidővel, fizetéssel, lemondással és ÁSZF-linkkel', async () => {
+test('levelek: a vendég „rögzítettük” levele árrészletezéssel, előleggel, határidővel, fizetéssel, lemondással és ÁSZF-linkkel', async () => {
   const env = kornyezet({ PUBLIC_ORIGIN: 'https://happynest.example' });
   const j = await (await foglal(env, torzs({ gyerekek: [3, 7] }))).json();
   const [tulaj, vendeg] = await outbox(env);
@@ -245,12 +245,12 @@ test('levelek: a vendég „visszaigazolva” levele árrészletezéssel, előle
   assert.match(tulaj.targy, /^Új foglalás: David teszt/);
   for (const resz of ['222\u00a0000\u00a0Ft', '111\u00a0000\u00a0Ft', 'Előleg', 'https://happynest.example/admin/#foglalas/']) assert.ok(tulaj.szoveg.includes(resz), `tulaj: ${resz}`);
 
-  assert.equal(vendeg.tipus, 'vendeg-foglalas-visszaigazolva');
+  assert.equal(vendeg.tipus, 'vendeg-foglalas-rogzitve');
   assert.equal(vendeg.cimzett, 'david.teszt@example.com');
-  assert.match(vendeg.targy, /^Foglalásod visszaigazolva/);
+  assert.match(vendeg.targy, /^Foglalásodat rögzítettük/);
   const sz = vendeg.szoveg;
   for (const resz of [
-    'Kedves David teszt!', 'végleges', j.azonosito,
+    'Kedves David teszt!', 'véglegessé', j.azonosito,
     '2 hétköznapi éjszaka', '2 × 45\u00a0000\u00a0Ft', '2 hétvégi éjszaka', '2 × 50\u00a0000\u00a0Ft',
     'Gyerek', '32\u00a0000\u00a0Ft', 'Összesen', '222\u00a0000\u00a0Ft', 'Előleg (50%)', '111\u00a0000\u00a0Ft',
     'Érkezéskor fizetendő', '30 nappal', 'https://happynest.example/aszf',
@@ -264,15 +264,16 @@ test('levelek: a vendég „visszaigazolva” levele árrészletezéssel, előle
 test('levelek: alapbeállítással a vendég levelében az átutalás adatai, a SZÉP-kártyás és a készpénzes fizetés, és a 14 napos lemondási szabály', async () => {
   const env = kornyezet();
   const j = await (await foglal(env, torzs())).json();
-  const vendeg = (await outbox(env)).find((l) => l.tipus === 'vendeg-foglalas-visszaigazolva');
+  const vendeg = (await outbox(env)).find((l) => l.tipus === 'vendeg-foglalas-rogzitve');
   const sz = vendeg.szoveg;
   for (const resz of [
     'Átutalással: a közleménybe írd be a foglalás azonosítóját',
     'Kedvezményezett: Rákosa Péter', 'Bank: Raiffeisen Bank', 'Számlaszám: 12072552-02028841-00100000', `Közlemény: ${j.azonosito}`,
     'SZÉP-kártyával (OTP, K&H, MBH): a kártyát kiadó bank SZÉP-kártyás honlapján keresd meg a HappyNest Vendégházat, és ott fizesd be az előleget.',
     'Készpénzzel: a fennmaradó összeget érkezéskor, a helyszínen is kifizetheted.',
-    'Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg (foglaló) nem jár vissza, és a teljes szállásdíj 100%-át kiszámlázzuk.',
-    'Meg nem jelenés esetén a teljes szállásdíj (100%) fizetendő.',
+    'Az érkezés előtt 15-29 nappal történő lemondásnál a befizetett előleg nem jár vissza.',
+    'Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg nem jár vissza, és a teljes szállásdíjat kiszámlázzuk.',
+    'Meg nem jelenés esetén a teljes szállásdíj fizetendő.',
   ]) assert.ok(sz.includes(resz), `vendég: ${resz}`);
   assert.ok(vendeg.html.includes('Raiffeisen Bank'));
   assert.ok(vendeg.html.includes('SZÉP-kártyával (OTP, K&amp;H, MBH)'));
@@ -282,7 +283,7 @@ test('levelek: beállított bankszámlával a levél tartalmazza a kedvezményez
   const env = kornyezet();
   assert.equal((await adminHiv(env, 'PUT', '/api/admin/beallitasok', { bankszamla: '1177301611111018', kedvezmenyezett: 'David teszt', bank: 'OTP Bank' })).status, 200);
   const j = await (await foglal(env, torzs())).json();
-  const vendeg = (await outbox(env)).find((l) => l.tipus === 'vendeg-foglalas-visszaigazolva');
+  const vendeg = (await outbox(env)).find((l) => l.tipus === 'vendeg-foglalas-rogzitve');
   assert.ok(vendeg.szoveg.includes('Számlaszám: 11773016-11111018'));
   assert.ok(vendeg.szoveg.includes('Kedvezményezett: David teszt'));
   assert.ok(vendeg.szoveg.includes('Bank: OTP Bank'));
@@ -293,7 +294,7 @@ test('levelek: beállított bankszámlával a levél tartalmazza a kedvezményez
   // üres bankszámlával az átutalás adatai helyett „külön tájékoztatunk”, a SZÉP-kártya és a készpénz marad
   assert.equal((await adminHiv(env, 'PUT', '/api/admin/beallitasok', { bankszamla: '' })).status, 200);
   await foglal(env, torzs({ erkezes: csut(10), tavozas: csut(12) }));
-  const ures = (await outbox(env)).filter((l) => l.tipus === 'vendeg-foglalas-visszaigazolva').at(-1);
+  const ures = (await outbox(env)).filter((l) => l.tipus === 'vendeg-foglalas-rogzitve').at(-1);
   assert.ok(ures.szoveg.includes('Átutalással: az átutalás adatairól külön tájékoztatunk.'));
   assert.ok(!ures.szoveg.includes('Számlaszám'));
   assert.ok(ures.szoveg.includes('SZÉP-kártyával (OTP, K&H, MBH)'));

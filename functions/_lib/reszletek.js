@@ -23,7 +23,7 @@ export function reszletek(r) {
 }
 
 /**
- * [címke, érték] párok, csak a megadott adatokkal. A számlázási sor akkor is megjelenik („a foglaló nevére”),
+ * [címke, érték] párok, csak a megadott adatokkal. A számlázási sor akkor is megjelenik („a foglalást leadó nevére”),
  * ha a vendég a weboldalon nem adott meg külön számlázási adatot (az ilyen kérésnek mindig van közlekedése).
  */
 export function reszletSorok(r) {
@@ -37,6 +37,6 @@ export function reszletSorok(r) {
   if (x.alkalom) sorok.push(['Alkalom', x.alkalom]);
   const szamla = [x.szamlazasNev, x.szamlazasCim].filter(Boolean).join(', ');
   if (szamla) sorok.push(['Számlázás', szamla]);
-  else if (x.kozlekedes) sorok.push(['Számlázás', 'a foglaló nevére']);
+  else if (x.kozlekedes) sorok.push(['Számlázás', 'a foglalást leadó nevére']);
   return sorok;
 }

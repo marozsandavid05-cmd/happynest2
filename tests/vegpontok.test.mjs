@@ -315,7 +315,7 @@ test('bővített adatok: a kérés elmenti őket, és a tulajdonos és a vendég
   assert.ok(tulaj.html.includes('Érkezés várható ideje') && tulaj.html.includes('16:30 körül'));
 });
 
-test('bővített adatok: tömegközlekedéssel 0 autó, számlázási adat nélkül „a foglaló nevére”', async () => {
+test('bővített adatok: tömegközlekedéssel 0 autó, számlázási adat nélkül „a foglalást leadó nevére”', async () => {
   const env = kornyezet();
   assert.equal((await kuld(env, kerTorzs({ kozlekedes: 'tomegkozlekedes', autok: 3, kutya: false, kutyaInfo: '', alkalom: '' }))).status, 201);
   const k = await env.DB.prepare('SELECT * FROM keresek').first();
@@ -323,7 +323,7 @@ test('bővített adatok: tömegközlekedéssel 0 autó, számlázási adat nélk
   assert.equal(k.kutya_info, '');
   const [tulaj] = await outbox(env);
   assert.match(tulaj.szoveg, /Közlekedés: tömegközlekedéssel/);
-  assert.match(tulaj.szoveg, /Számlázás: a foglaló nevére/);
+  assert.match(tulaj.szoveg, /Számlázás: a foglalást leadó nevére/);
   assert.ok(!/Autók száma|Alkalom:/.test(tulaj.szoveg));
 });
 

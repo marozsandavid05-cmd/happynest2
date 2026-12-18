@@ -66,7 +66,7 @@
     if (r.alkalom) sorok.push(['Alkalom', r.alkalom]);
     var szamla = [r.szamlazas_nev, r.szamlazas_cim].filter(Boolean).join(', ');
     if (szamla) sorok.push(['Számlázás', szamla]);
-    else if (r.kozlekedes) sorok.push(['Számlázás', 'a foglaló nevére']);
+    else if (r.kozlekedes) sorok.push(['Számlázás', 'a foglalást leadó nevére']);
     return sorok;
   }
 
@@ -494,7 +494,7 @@
     });
     return [
       h('div', { class: 'fejresz' }, h('h1', null, 'Árak és feltételek'),
-        h('p', { class: 'halk kicsi' }, 'A weboldal ezekkel az árakkal számol, a foglalás azonnal végleges.')),
+        h('p', { class: 'halk kicsi' }, 'A weboldal ezekkel az árakkal számol. A napok foglaláskor azonnal foglaltak, a foglalás az előleg beérkezésével végleges.')),
       urlap,
     ];
   }

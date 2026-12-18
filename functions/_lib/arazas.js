@@ -31,11 +31,11 @@ export const ALAP_ARAZAS = {
   gyerekEgyseg: 'ej',
   gyerekFonek: false,
   elolegSzazalek: 50,
-  // az ügyfél válasza, 2026-12-18
+  // az ügyfél második válasza, 2026-12-18 18:16: csak előleg van (a 0005 írja át a 0004-es szöveget)
   lemondasiFeltetelek: 'Az érkezés előtt legalább 30 nappal a lemondás díjmentes, a befizetett előleg teljes összege visszajár. '
-    + 'Az érkezés előtt 15-29 nappal történő lemondásnál a szállásdíj 50%-át kell kötbérként megfizetni. '
-    + 'Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg (foglaló) nem jár vissza, és a teljes szállásdíj 100%-át kiszámlázzuk. '
-    + 'Meg nem jelenés esetén a teljes szállásdíj (100%) fizetendő.',
+    + 'Az érkezés előtt 15-29 nappal történő lemondásnál a befizetett előleg nem jár vissza. '
+    + 'Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg nem jár vissza, és a teljes szállásdíjat kiszámlázzuk. '
+    + 'Meg nem jelenés esetén a teljes szállásdíj fizetendő.',
   bankszamla: '12072552-02028841-00100000',
   kedvezmenyezett: 'Rákosa Péter',
   bank: 'Raiffeisen Bank',

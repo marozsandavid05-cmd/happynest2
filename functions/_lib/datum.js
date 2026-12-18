@@ -31,6 +31,12 @@ export function budapestiMa(most = Date.now()) {
   return `${r.year}-${r.month}-${r.day}`;
 }
 
+/** Az óra (0-23) a ház helyi ideje (Europe/Budapest) szerint. */
+export function budapestiOra(most = Date.now()) {
+  const ora = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Budapest', hour: '2-digit', hourCycle: 'h23' }).format(new Date(most));
+  return Number(ora);
+}
+
 /** Magyar dátum a levelekhez: 2026. december 20. */
 const HONAPOK = ['január', 'február', 'március', 'április', 'május', 'június', 'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
 export function magyarDatum(datum) {

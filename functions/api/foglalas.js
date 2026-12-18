@@ -1,6 +1,6 @@
 // POST /api/foglalas
-// Nyilvános foglalás. Alapból (FOGLALAS_MOD=azonnali) azonnal végleges: a napok foglaltak, a vendég és a tulajdonos
-// levelet kap, a Google Naptárba esemény kerül. FOGLALAS_MOD=keres esetén foglalási kérés (a tulajdonos igazolja vissza).
+// Nyilvános foglalás. Alapból (FOGLALAS_MOD=azonnali) a napok azonnal foglaltak, a foglalás az előleg beérkezésével
+// végleges; a vendég és a tulajdonos levelet kap, a Google Naptárba esemény kerül. FOGLALAS_MOD=keres esetén foglalási kérés (a tulajdonos igazolja vissza).
 //
 // Kérés:   { nev, email, telefon, erkezes, tavozas, felnott, gyerekek: [életkor, ...], kutya, uzenet, adatkezeles, aszf,
 //            erkezesIdo, kozlekedes, autok, kutyaInfo, alkalom, szamlazasNev, szamlazasCim, weboldal (honeypot) }

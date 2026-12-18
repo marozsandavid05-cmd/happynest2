@@ -1,8 +1,10 @@
 // A nyilvános foglalás fogadása (POST /api/foglalas és a régi POST /api/foglalas-keres).
 //
 // FOGLALAS_MOD (környezeti változó):
-//   azonnali  (alap)  a foglalás azonnal végleges: ütközés-ellenőrzés, a foglalás és az éjszakák egy tranzakcióban,
-//                     az árat a szerver számolja (arazas.js), a kliens által küldött árat nem fogadjuk el.
+//   azonnali  (alap)  a napok azonnal foglaltak: ütközés-ellenőrzés, a foglalás és az éjszakák egy tranzakcióban,
+//                     az árat a szerver számolja (arazas.js), a kliens által küldött árat nem fogadjuk el. A vendég
+//                     „rögzítettük” levelet kap; a foglalás az előleg beérkezésével végleges (az admin jelöli, ekkor
+//                     megy a „végleges” levél), a határidő napján az ütemező emlékeztetőt küld (emlekezteto.js).
 //   keres             a régi működés: foglalási kérés, a tulajdonos az adminban igazolja vissza.
 //
 // A gyerekek életkora `gyerekek: [szám, ...]` tömbben jön. A régi űrlap `gyerek` darabszámot és `gyerekEletkor`
@@ -17,11 +19,11 @@ import {
   beallitasok, utkozesVizsgal, ujAzonosito, ipLenyomat, korlatLep, korlatTakarit, ejszakaFoglal, batchUtkozessel, valtozott,
 } from './tarolo.js';
 import { levelSorok, hatterKuldes } from './mailer.js';
-import { tulajUjKeres, vendegKeresMegerkezett, tulajUjFoglalas, vendegFoglalasVisszaigazolva } from './levelek.js';
+import { tulajUjKeres, vendegKeresMegerkezett, tulajUjFoglalas, vendegFoglalasRogzitve } from './levelek.js';
 import { sorbaUtasitasok, naptarHatter } from './gnaptar.js';
 
 export const KERES_UZENET = 'A kérésed megérkezett, hamarosan visszaigazoljuk e-mailben vagy telefonon. A foglalás akkor végleges, ha visszaigazoltuk.';
-export const FOGLALAS_UZENET = 'A foglalásod végleges. A visszaigazolást, az ár részletezését és az előleg befizetésének módját e-mailben is elküldjük.';
+export const FOGLALAS_UZENET = 'A napokat lefoglaltuk. A foglalásod az előleg beérkezésével válik véglegessé. A részleteket és a fizetés módját e-mailben is elküldjük.';
 const UTKOZES_UZENET = 'A kiválasztott időszakban a ház már foglalt. Kérjük, válassz másik időpontot, vagy hívj minket: +36 20 372 6984.';
 
 export const foglalasMod = (env) => (String(env.FOGLALAS_MOD ?? '').trim().toLowerCase() === 'keres' ? 'keres' : 'azonnali');
@@ -97,7 +99,7 @@ export async function foglalasFogad(context) {
     return json({ azonosito: id, uzenet: KERES_UZENET }, 201);
   }
 
-  // azonnali, végleges foglalás: az árat mindig a szerver számolja (a régi űrlapnál az életkor-szövegből)
+  // azonnali foglalás: az árat mindig a szerver számolja (a régi űrlapnál az életkor-szövegből)
   const ar = arSzamol({ erkezes: k.erkezes, tavozas: k.tavozas, felnott: k.felnott, gyerekek: kor ?? gyerekekBeolvas(adat) }, b);
   if (adat.aszf !== true) throw mezoHiba('aszf', 'A foglaláshoz fogadd el az Általános Szerződési Feltételeket és a lemondási feltételeket.');
   await utkozesVizsgal(db, k.erkezes, k.tavozas, { uzenet: UTKOZES_UZENET });
@@ -118,7 +120,7 @@ export async function foglalasFogad(context) {
         ...reszletErtekek(k), ar.osszesen, ar.eloleg, hatarido, JSON.stringify(reszlet), most, most, most),
     ...levelSorok(db, id, [
       tulajUjFoglalas(f, { ar, hatarido, cimzett: b.ertesitesiCim, adminUrl: `${origin}/admin/#foglalas/${id}` }),
-      vendegFoglalasVisszaigazolva(f, { ar, hatarido, b, origin }),
+      vendegFoglalasRogzitve(f, { ar, hatarido, b, origin }),
     ], most),
     ...sorbaUtasitasok(db, [id], most),
     valtozott(db, most),

@@ -56,6 +56,22 @@ export function levelSorok(db, keresId, levelek, most = Date.now()) {
     });
 }
 
+/**
+ * Feltételes outbox-sorok: a levél csak akkor kerül be, ha a `feltetel` (SQL, a `feltetelErtekek` paraméterekkel) a
+ * beszúráskor igaz. A dupla küldés ellen: ugyanabban a batch-ben előbb egy UPDATE beírja az időbélyeget (csak ha még
+ * üres), és a levél csak akkor kerül be, ha az időbélyeg a most beírt érték; két párhuzamos kérésből így csak egy nyer.
+ */
+export function levelSorokHa(db, keresId, levelek, most, feltetel, feltetelErtekek = []) {
+  return levelek
+    .filter((l) => l && l.cimzett)
+    .map((l) => {
+      const jo = cimzettRendben(l.cimzett);
+      return db.prepare(
+        `INSERT INTO outbox (keres_id, tipus, cimzett, targy, html, szoveg, sent, letrehozva, hiba) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${feltetel}`,
+      ).bind(keresId, l.tipus, l.cimzett, l.targy, l.html, l.szoveg, jo ? 0 : 2, most, jo ? null : HIBAS_CIM, ...feltetelErtekek);
+    });
+}
+
 const PROVIDEREK = {
   resend: (env, sor) => {
     const f = feladoBont(env.MAIL_FROM);
