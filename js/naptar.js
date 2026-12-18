@@ -491,8 +491,8 @@
     var vegleges = typeof j.osszesen === 'number';
     var ossz = vegleges ? j.osszesen : null, elo = typeof j.eloleg === 'number' ? j.eloleg : null;
     var hat = typeof j.elolegHatarido === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.elolegHatarido) ? j.elolegHatarido : null;
-    var h = '<div class="fu-siker" tabindex="-1"><h3 class="fu-cim">' + (vegleges ? 'Lefoglaltad a házat' : 'Megkaptuk a foglalásodat') + '</h3>' +
-      (vegleges ? '<p>A ház ezekre a napokra a tiétek. A részleteket e-mailben is elküldtük ide: <b class="fu-s-mail"></b></p>' : '<p class="fu-s-uz"></p><p>E-mail címed: <b class="fu-s-mail"></b></p>') +
+    var h = '<div class="fu-siker" tabindex="-1"><h3 class="fu-cim">' + (vegleges ? 'Már csak az előleg van hátra' : 'Megkaptuk a foglalásodat') + '</h3>' +
+      (vegleges ? '<p>A napokat lefoglaltuk. A foglalásod az előleg beérkezésével válik véglegessé. A részleteket és a fizetés módját e-mailben is elküldtük ide: <b class="fu-s-mail"></b></p>' : '<p class="fu-s-uz"></p><p>E-mail címed: <b class="fu-s-mail"></b></p>') +
       '<dl class="fu-ido"><div><dt>Foglalás</dt><dd class="fu-s-az"></dd></div><div><dt>Érkezés</dt><dd>' + hosszu(t.erkezes) + ', várhatóan ' + t.erkezesIdo + '</dd></div><div><dt>Távozás</dt><dd>' + hosszu(t.tavozas) + ', ' + ora('tavozas', '10:00') + '-ig</dd></div><div class="fu-ej"><dt>Éjszakák</dt><dd>' + ej + ' éjszaka</dd></div></dl>';
     if (typeof ossz === 'number') {
       h += '<dl class="fu-osszeg"><div class="fu-ossz"><dt>Összesen</dt><dd>' + ft(ossz) + '</dd></div>';
