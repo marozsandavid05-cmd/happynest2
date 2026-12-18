@@ -460,7 +460,8 @@
         mezo('Előleg (%)', { type: 'number', name: 'elolegSzazalek', min: 1, max: 100, required: true, inputmode: 'numeric', value: b.elolegSzazalek }, 'a foglalást követő első munkanap végéig, a maradék érkezéskor'),
         h('div', { class: 'ket-oszlop' },
           mezo('Kedvezményezett neve', { name: 'kedvezmenyezett', maxlength: 100, value: b.kedvezmenyezett || '', autocomplete: 'off' }, 'az átutaláshoz'),
-          mezo('Bankszámlaszám', { name: 'bankszamla', maxlength: 40, value: b.bankszamla || '', autocomplete: 'off', inputmode: 'numeric' }, 'ha üres, a levél azt írja: a fizetés részleteiről külön tájékoztatunk'))),
+          mezo('Bankszámlaszám', { name: 'bankszamla', maxlength: 40, value: b.bankszamla || '', autocomplete: 'off', inputmode: 'numeric' }, 'ha üres, a levél azt írja: az átutalás adatairól külön tájékoztatunk')),
+        mezo('Bank neve', { name: 'bank', maxlength: 100, value: b.bank || '', autocomplete: 'off' }, 'például Raiffeisen Bank; a vendég levelében az átutalás adatai között')),
       h('section', { class: 'szakasz' }, h('h2', null, 'Lemondási feltételek'),
         mezo('A vendég visszaigazoló levelébe kerül', { tag: 'textarea', name: 'lemondasiFeltetelek', required: true, maxlength: 2000, rows: 6, value: b.lemondasiFeltetelek || '' })),
       h('div', { class: 'gombsor' }, h('button', { type: 'submit' }, 'Árak mentése')));

@@ -62,8 +62,30 @@ export const BOVITES_0003 = [
 
 // Az ártábla és a foglalási szabályok alapértékei a beallitasok táblában (a meglévő értéket nem írja felül).
 const sqlSzoveg = (s) => `'${String(s).replace(/'/g, "''")}'`;
-export const ARAZAS_ALAP_SOROK = Object.entries(ALAP_ARAZAS).map(([k, v]) =>
+const alapSorok = (o) => Object.entries(o).map(([k, v]) =>
   `INSERT OR IGNORE INTO beallitasok (kulcs, ertek, modositva) VALUES (${sqlSzoveg(k)}, ${sqlSzoveg(JSON.stringify(v))}, 0)`);
+export const ARAZAS_ALAP_SOROK = alapSorok(ALAP_ARAZAS);
+
+// A 0003-as migráció a 2026-12-17-i alapértékekkel készült, és a már lefutott migráció szövege nem változhat. Ezek az
+// akkori értékek; a 0004 írja át őket az ügyfél 2026-12-18-i válaszai szerint.
+const ALAP_0003 = {
+  lemondasiFeltetelek: 'Az érkezés előtt legalább 30 nappal a lemondás díjmentes, a befizetett előleg teljes összege visszajár. '
+    + 'Az érkezés előtt 15-29 nappal történő lemondásnál a szállásdíj vagy a foglaló 50%-át kell kötbérként megfizetni. '
+    + 'Meg nem jelenés esetén a teljes szállásdíj fizetendő.',
+  bankszamla: '',
+  kedvezmenyezett: '',
+};
+export const ARAZAS_SOROK_0003 = alapSorok(Object.fromEntries(
+  Object.keys(ALAP_ARAZAS).filter((k) => k !== 'bank').map((k) => [k, k in ALAP_0003 ? ALAP_0003[k] : ALAP_ARAZAS[k]])));
+
+// Az ügyfél 2026-12-18-i válaszai (migrations/0004_ugyfel_alapertekek.sql, ugyanez a szöveg): a lemondási feltételek a
+// 14 napon belüli szabállyal, és az átutalás adatai. Csak azt az értéket írja át, ami még a 0003-as alapérték, és amit
+// az admin nem módosított (modositva = 0); az új `bank` kulcsot beírja, ha még nincs.
+export const FRISSITES_0004 = [
+  ...Object.entries(ALAP_0003).map(([k, regi]) =>
+    `UPDATE beallitasok SET ertek = ${sqlSzoveg(JSON.stringify(ALAP_ARAZAS[k]))} WHERE kulcs = ${sqlSzoveg(k)} AND modositva = 0 AND ertek = ${sqlSzoveg(JSON.stringify(regi))}`),
+  ...alapSorok({ bank: ALAP_ARAZAS.bank }),
+];
 
 const ALTER_RE = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/;
 
@@ -96,6 +118,6 @@ export async function sema(db) {
   if (kesz.has(db)) return;
   await db.batch(SEMA.map((s) => db.prepare(s)));
   await bovitesFuttat(db);
-  await db.batch(ARAZAS_ALAP_SOROK.map((s) => db.prepare(s)));
+  await db.batch([...ARAZAS_ALAP_SOROK, ...FRISSITES_0004].map((s) => db.prepare(s)));
   kesz.add(db);
 }

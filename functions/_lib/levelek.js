@@ -26,16 +26,17 @@ const bekHtml = (b) => (typeof b === 'string' ? esc(b) : b.html);
 const tablaHtml = (sorok) => `<table style="border-collapse:collapse;margin:8px 0 16px">${sorok.map(([c, e]) => `<tr><td style="padding:4px 16px 4px 0;color:#4C5040;vertical-align:top">${esc(c)}</td><td style="padding:4px 0">${esc(e)}</td></tr>`).join('')}</table>`;
 
 /**
- * A levél összerakása. `blokkok`: további [cím, bekezdések, adatsorok] szakaszok az első adattábla után
- * (például az ár részletezése és a fizetés), hogy a vendég levele tagolt legyen.
+ * A levél összerakása. `blokkok`: további [cím, bekezdések, adatsorok, bekezdések a táblázat után] szakaszok az első
+ * adattábla után (például az ár részletezése és a fizetés), hogy a vendég levele tagolt legyen.
  */
 function osszerak(bekezdesek, adatsorok = [], blokkok = []) {
   const szovegSorok = [...bekezdesek.map(bekSzoveg), ...(adatsorok.length ? ['', ...adatsorok.map(([c, e]) => `${c}: ${e}`)] : [])];
   let html = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.55;color:#22251C">${bekezdesek.map((b) => `<p>${bekHtml(b)}</p>`).join('')}`
     + (adatsorok.length ? tablaHtml(adatsorok) : '');
-  for (const [cim, bek = [], sorok = []] of blokkok) {
-    szovegSorok.push('', cim, ...bek.map(bekSzoveg), ...sorok.map(([c, e]) => `${c}: ${e}`));
-    html += `<h3 style="font-size:17px;margin:20px 0 6px">${esc(cim)}</h3>${bek.map((b) => `<p>${bekHtml(b)}</p>`).join('')}${sorok.length ? tablaHtml(sorok) : ''}`;
+  for (const [cim, bek = [], sorok = [], utana = []] of blokkok) {
+    szovegSorok.push('', cim, ...bek.map(bekSzoveg), ...sorok.map(([c, e]) => `${c}: ${e}`), ...(utana.length && sorok.length ? [''] : []), ...utana.map(bekSzoveg));
+    html += `<h3 style="font-size:17px;margin:20px 0 6px">${esc(cim)}</h3>${bek.map((b) => `<p>${bekHtml(b)}</p>`).join('')}${sorok.length ? tablaHtml(sorok) : ''}`
+      + utana.map((b) => `<p>${bekHtml(b)}</p>`).join('');
   }
   const szoveg = [...szovegSorok, '', ...alairas].join('\n');
   html += `<p>${alairas.map(esc).join('<br>')}</p></div>`;
@@ -90,7 +91,7 @@ export function vendegElutasitva(k, indok) {
 
 // ---------------------------------------------------------------- azonnali, végleges foglalás
 
-export const FIZETESI_MODOK = 'készpénz, átutalás, SZÉP-kártya (OTP, K&H, MBH)';
+export const FIZETESI_MODOK = 'átutalás, SZÉP-kártya (OTP, K&H, MBH), készpénz';
 const TIPUS_NEV = { hetkoznap: 'hétköznapi', hetvege: 'hétvégi' };
 
 /** Az ár részletezése [címke, érték] sorokban (az ar_reszletek JSON-ból vagy az arSzamol eredményéből). */
@@ -115,12 +116,16 @@ export function arSorok(a) {
 /** A vendégnek: a foglalás végleges, árrészletezéssel, előleggel, fizetéssel, lemondási feltételekkel és ÁSZF-linkkel. */
 export function vendegFoglalasVisszaigazolva(f, { ar, hatarido, b, origin }) {
   const aszfUrl = `${String(origin || '').replace(/\/+$/, '')}/aszf`;
-  const fizetes = b.bankszamla
+  // az ügyfél válasza, 2026-12-18: átutalás, SZÉP-kártya a kibocsátó honlapján, készpénz a helyszínen
+  const atutalas = b.bankszamla
     ? {
-      bek: [`Az előleget átutalással is fizetheted, a közleményben a foglalás azonosítójával (${f.id}).`],
-      sorok: [...(b.kedvezmenyezett ? [['Kedvezményezett', b.kedvezmenyezett]] : []), ['Számlaszám', b.bankszamla], ['Közlemény', f.id]],
+      bek: [`Átutalással: a közleménybe írd be a foglalás azonosítóját (${f.id}).`],
+      sorok: [
+        ...(b.kedvezmenyezett ? [['Kedvezményezett', b.kedvezmenyezett]] : []), ...(b.bank ? [['Bank', b.bank]] : []),
+        ['Számlaszám', b.bankszamla], ['Közlemény', f.id],
+      ],
     }
-    : { bek: ['A fizetés részleteiről külön tájékoztatunk.'], sorok: [] };
+    : { bek: ['Átutalással: az átutalás adatairól külön tájékoztatunk.'], sorok: [] };
   const { szoveg, html } = osszerak([
     `Kedves ${egysor(f.nev)}!`,
     'A foglalásod végleges, a napokat lefoglaltuk.',
@@ -129,8 +134,12 @@ export function vendegFoglalasVisszaigazolva(f, { ar, hatarido, b, origin }) {
     ['Az ár részletezése', [], arSorok(ar)],
     ['Fizetés', [
       `Kérjük, az előleget (${ftSzoveg(ar.eloleg)}) ${magyarDatum(hatarido)} végéig fizesd be, a fennmaradó összeget érkezéskor.`,
-      ...fizetes.bek,
-    ], [['Fizetési módok', FIZETESI_MODOK], ...fizetes.sorok]],
+      `Fizetési módok: ${FIZETESI_MODOK}.`,
+      ...atutalas.bek,
+    ], atutalas.sorok, [
+      `SZÉP-kártyával (OTP, K&H, MBH): a kártyát kiadó bank SZÉP-kártyás honlapján keresd meg a ${HAZ.nev}at, és ott fizesd be az előleget.`,
+      'Készpénzzel: a fennmaradó összeget érkezéskor, a helyszínen is kifizetheted.',
+    ]],
     ['Lemondási feltételek', [b.lemondasiFeltetelek, {
       szoveg: `A foglalásra az Általános Szerződési Feltételek vonatkoznak: ${aszfUrl}`,
       html: `A foglalásra az <a href="${esc(aszfUrl)}" style="color:#22251C">Általános Szerződési Feltételek</a> vonatkoznak: ${esc(aszfUrl)}`,

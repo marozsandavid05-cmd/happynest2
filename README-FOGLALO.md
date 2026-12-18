@@ -121,11 +121,12 @@ Az alapértékek (az ügyfél árlistája, 2026-12-17):
 | 6 fő | 85 000 Ft | 90 000 Ft |
 | 7 fő | 90 000 Ft | 95 000 Ft |
 
-- Legnagyobb létszám: 7 fő (a 8. főre nincs ár; az adminban engedhető, ha kap árat).
-- Gyerek: 0-4 év ingyenes, 5-11 év 8 000 Ft éjszakánként, a fős árba nem számít bele; 12 évtől felnőttként számít. Az egység (éjszakánként vagy tartózkodásonként) és az, hogy a gyerek beleszámít-e a fős árba, az adminban állítható, mert az ügyféltől még nyitott.
+- Legnagyobb létszám: 7 fő (az engedély szerint; a 8. főre nincs ár). Nagyobb társaságnál a foglalás 400-at ad: „Legfeljebb 7 fő foglalhat online. Nagyobb létszámnál hívj minket: +36 20 372 6984.”
+- Gyerek: 0-4 év ingyenes, 5-11 év 8 000 Ft éjszakánként, a fős árba nem számít bele (2 felnőtt és egy 7 éves = a 2 fős ár + 8 000 Ft éjszakánként); 12 évtől felnőttként számít. Az egység (éjszakánként vagy tartózkodásonként) és az, hogy a gyerek beleszámít-e a fős árba, az adminban állítható.
 - Előleg 50%, határidő a foglalást követő első munkanap (szombat, vasárnap kimarad), de legkésőbb az érkezés napja. Automatikus felszabadítás nincs.
-- Lemondási feltételek: szerkeszthető szöveg az adminban (a 14 napon belüli szabály az ügyféltől még nyitott, ezért nincs benne).
-- Bankszámlaszám és kedvezményezett: üres. Amíg üres, a vendég levele azt írja, hogy a fizetés részleteiről külön tájékoztatunk.
+- Lemondási feltételek (az ügyfél válasza, 2026-12-18, a `0004` állítja be): 30 nappal az érkezés előtt díjmentes, 15-29 nappal a szállásdíj 50%-a, 14 napon belül a befizetett előleg (foglaló) nem jár vissza, és a teljes szállásdíj 100%-át kiszámlázzuk, meg nem jelenésnél a teljes szállásdíj. Szerkeszthető szöveg az adminban.
+- Átutalás (a `0004` állítja be): Raiffeisen Bank, kedvezményezett Rákosa Péter, számlaszám 12072552-02028841-00100000. Az adminban szerkeszthető; ha a számlaszám üres, a vendég levele azt írja, hogy az átutalás adatairól külön tájékoztatunk.
+- A vendég levelében a fizetési módok: átutalás (a fenti adatokkal, a közleményben a foglalás azonosítójával), SZÉP-kártya (OTP, K&H, MBH: a vendég a kártyát kiadó bank honlapján megkeresi a HappyNest Vendégházat, és ott fizeti az előleget), készpénz a helyszínen a maradékra.
 
 Mind az admin **Árak** oldalán szerkeszthető, és azonnal érvényes. A weboldal a `GET /api/arlista` végpontból olvassa az árlistát.
 
@@ -143,7 +144,19 @@ Ha a kód előbb ment ki, az első kérés már hozzáadta az oszlopokat és az 
 npx wrangler d1 execute happynest-foglalo --remote --command "INSERT INTO d1_migrations (name) VALUES ('0003_azonnali_foglalas.sql')"
 ```
 
-**A weboldal foglalási oldala (Aurora: `foglaltsag.html`, `js/naptar.js`, `js/foglalas-ar.js`, `aszf.html`) és a backend együtt menjen ki.** Az új backend azonnali módban `aszf: true` nélkül 400-at ad, és a `/aszf` oldalra a vendég levele hivatkozik.
+**A weboldal foglalási oldala (`foglaltsag.html`, `js/naptar.js`, `js/foglalas-ar.js`, `aszf.html`) és a backend együtt menjen ki.** Az új backend azonnali módban `aszf: true` nélkül 400-at ad, és a `/aszf` oldalra a vendég levele hivatkozik.
+
+### 2.1.3 Frissítés: az ügyfél alapértékei (`0004_ugyfel_alapertekek.sql`)
+
+A migráció a lemondási feltételeket (a 14 napon belüli szabállyal) és az átutalás adatait (bank, kedvezményezett, számlaszám) írja be. Csak azt a sort írja át, ami még a `0003` alapértéke, és amit az admin nem módosított (`modositva = 0`); amit Csillag már átírt az adminban, az marad. Kétszer futtatva is ugyanaz az eredmény, és ha a kód ment ki előbb, a `sema()` ugyanezt elvégzi, a migráció pedig utána hiba nélkül fut.
+
+```
+npx wrangler d1 migrations list happynest-foglalo --remote      (a 0004 a várakozók között)
+npx wrangler d1 migrations apply happynest-foglalo --remote
+npx wrangler d1 execute happynest-foglalo --remote --command "SELECT kulcs, ertek, modositva FROM beallitasok WHERE kulcs IN ('bank', 'bankszamla', 'kedvezmenyezett', 'lemondasiFeltetelek')"
+```
+
+Az ÁSZF (`aszf.html`) lemondási táblázata a weboldal része; a 14 napon belüli sornak abban is szerepelnie kell, a levél és az ÁSZF ne mondjon mást.
 
 ### 2.2 Google service account (a naptárhoz)
 

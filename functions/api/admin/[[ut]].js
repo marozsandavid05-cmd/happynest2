@@ -13,7 +13,7 @@
 //   DELETE lezaras/:id
 //   PUT    beallitasok                    { minEj?, ertesitesiCim?, icalImport?, és az ártábla: arHetkoznap?, arHetvege?,
 //                                            maxVendeg?, gyerekIngyenesKor?, gyerekFelarKor?, gyerekDij?, gyerekEgyseg?,
-//                                            gyerekFonek?, elolegSzazalek?, lemondasiFeltetelek?, bankszamla?, kedvezmenyezett? }
+//                                            gyerekFonek?, elolegSzazalek?, lemondasiFeltetelek?, bankszamla?, kedvezmenyezett?, bank? }
 //   GET    ical-link                      a kiadott iCal-naptár címe (titkos kulccsal)
 //   POST   ical-link/uj                   új kulcs (a régi cím megszűnik)
 //   POST   ical-import                    a külső naptárak beolvasása most

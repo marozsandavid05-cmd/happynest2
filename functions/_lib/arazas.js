@@ -31,12 +31,18 @@ export const ALAP_ARAZAS = {
   gyerekEgyseg: 'ej',
   gyerekFonek: false,
   elolegSzazalek: 50,
+  // az ügyfél válasza, 2026-12-18
   lemondasiFeltetelek: 'Az érkezés előtt legalább 30 nappal a lemondás díjmentes, a befizetett előleg teljes összege visszajár. '
-    + 'Az érkezés előtt 15-29 nappal történő lemondásnál a szállásdíj vagy a foglaló 50%-át kell kötbérként megfizetni. '
-    + 'Meg nem jelenés esetén a teljes szállásdíj fizetendő.',
-  bankszamla: '',
-  kedvezmenyezett: '',
+    + 'Az érkezés előtt 15-29 nappal történő lemondásnál a szállásdíj 50%-át kell kötbérként megfizetni. '
+    + 'Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg (foglaló) nem jár vissza, és a teljes szállásdíj 100%-át kiszámlázzuk. '
+    + 'Meg nem jelenés esetén a teljes szállásdíj (100%) fizetendő.',
+  bankszamla: '12072552-02028841-00100000',
+  kedvezmenyezett: 'Rákosa Péter',
+  bank: 'Raiffeisen Bank',
 };
+
+/** A 400-as hibaüzenet, ha a társaság nagyobb, mint amennyi online foglalhat. */
+export const tulNagyTarsasag = (max) => `Legfeljebb ${max} fő foglalhat online. Nagyobb létszámnál hívj minket: +36 20 372 6984.`;
 
 export const ARAZAS_KULCSOK = Object.keys(ALAP_ARAZAS);
 
@@ -86,8 +92,8 @@ export function arSzamol({ erkezes, tavozas, felnott, gyerekek }, b) {
   if (fn === null || fn < 1) throw mezoHiba('felnott', 'Legalább egy felnőtt legyen a társaságban.');
   const kor = gyerekekEllenoriz(gyerekek);
   const max = Number(b.maxVendeg) || ALAP_ARAZAS.maxVendeg;
-  if (fn > max) throw mezoHiba('felnott', `A házban legfeljebb ${max} vendég fér el.`);
-  if (fn + kor.length > max) throw mezoHiba('gyerekek', `A házban legfeljebb ${max} vendég fér el, gyerekekkel együtt.`);
+  if (fn > max) throw mezoHiba('felnott', tulNagyTarsasag(max));
+  if (fn + kor.length > max) throw mezoHiba('gyerekek', tulNagyTarsasag(max));
 
   const felaros = kor.filter((k) => k > b.gyerekIngyenesKor && k <= b.gyerekFelarKor).length;
   const felnottkent = kor.filter((k) => k > b.gyerekFelarKor).length;
@@ -180,6 +186,11 @@ export function arazasEllenoriz(d) {
     const s = tisztaSzoveg(d.kedvezmenyezett).replace(/\s+/g, ' ');
     if (s.length > 100) throw mezoHiba('kedvezmenyezett', 'A kedvezményezett neve legfeljebb 100 karakter lehet.');
     ki.kedvezmenyezett = s;
+  }
+  if ('bank' in d) {
+    const s = tisztaSzoveg(d.bank).replace(/\s+/g, ' ');
+    if (s.length > 100) throw mezoHiba('bank', 'A bank neve legfeljebb 100 karakter lehet.');
+    ki.bank = s;
   }
   return ki;
 }

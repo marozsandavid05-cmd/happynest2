@@ -126,12 +126,12 @@ test('az _routes.json minden belső utat a Functions alá küld, a statikus mapp
   assert.ok(funkcio('/api/naptar'));
 });
 
-test('a 0003-as migráció pontosan a kódbeli árazás-bővítés utasításait tartalmazza, az alapárakkal', async () => {
-  const { BOVITES_0003, ARAZAS_ALAP_SOROK } = await import('../functions/_lib/sema.js');
+test('a 0003-as migráció pontosan a kódbeli árazás-bővítés utasításait tartalmazza, az akkori alapárakkal', async () => {
+  const { BOVITES_0003, ARAZAS_SOROK_0003 } = await import('../functions/_lib/sema.js');
   const sql = readFileSync(new URL('../migrations/0003_azonnali_foglalas.sql', import.meta.url), 'utf8')
     .split('\n').filter((s) => !s.trim().startsWith('--')).join('\n');
   const utasitasok = sql.split(';').map(norm).filter(Boolean);
-  assert.deepEqual(utasitasok, [...BOVITES_0003, ...ARAZAS_ALAP_SOROK].map(norm));
+  assert.deepEqual(utasitasok, [...BOVITES_0003, ...ARAZAS_SOROK_0003].map(norm));
   assert.ok(utasitasok.some((s) => s.includes(`'arHetkoznap', '[45000,45000,60000,70000,78000,85000,90000,null]'`)));
 });
 
@@ -152,4 +152,64 @@ test('régi (0002-es) adatbázis: a sema() hozzáadja az árazás oszlopait és 
   assert.equal(f.ar_reszletek, '');
   assert.equal(await db.prepare(`SELECT ertek FROM beallitasok WHERE kulcs = 'elolegSzazalek'`).first('ertek'), '30');
   assert.equal(await db.prepare(`SELECT ertek FROM beallitasok WHERE kulcs = 'maxVendeg'`).first('ertek'), '7');
+});
+
+// ---------------------------------------------------------------- 0004: az ügyfél 2026-12-18-i válaszai
+
+const sqlUtasitasok = (fajl) => readFileSync(new URL(`../migrations/${fajl}`, import.meta.url), 'utf8')
+  .split('\n').filter((s) => !s.trim().startsWith('--')).join('\n').split(';').map(norm).filter(Boolean);
+
+test('a 0004-es migráció pontosan a kódbeli frissítés utasításait tartalmazza, és csak az érintetlen alapértéket írja át', async () => {
+  const { FRISSITES_0004 } = await import('../functions/_lib/sema.js');
+  const utasitasok = sqlUtasitasok('0004_ugyfel_alapertekek.sql');
+  assert.deepEqual(utasitasok, FRISSITES_0004.map(norm));
+  for (const s of utasitasok) assert.match(s, /^(UPDATE beallitasok SET ertek = .* WHERE kulcs = '\w+' AND modositva = 0 AND ertek = .*|INSERT OR IGNORE INTO beallitasok .*)$/, s);
+});
+
+const ertek = async (db, kulcs) => JSON.parse(await db.prepare('SELECT ertek FROM beallitasok WHERE kulcs = ?').bind(kulcs).first('ertek'));
+
+test('0003-as alapértékekkel futó adatbázis: a 0004 (a migrációs fájl) átírja a lemondást és a bankszámlát, az admin által módosítottat nem', async () => {
+  const { BOVITES_0003, ARAZAS_SOROK_0003 } = await import('../functions/_lib/sema.js');
+  const { ALAP_ARAZAS } = await import('../functions/_lib/arazas.js');
+  const alap = async () => {
+    const db = d1Utanzat();
+    await db.batch([...SEMA, ...BOVITES, ...BOVITES_0003, ...ARAZAS_SOROK_0003].map((s) => db.prepare(s)));
+    return db;
+  };
+  const futtat = (db) => db.batch(sqlUtasitasok('0004_ugyfel_alapertekek.sql').map((s) => db.prepare(s)));
+
+  const db = await alap();
+  assert.equal(await ertek(db, 'bankszamla'), '');
+  await futtat(db);
+  await futtat(db); // kétszer futtatva is ugyanaz
+  assert.equal(await ertek(db, 'bankszamla'), '12072552-02028841-00100000');
+  assert.equal(await ertek(db, 'kedvezmenyezett'), 'Rákosa Péter');
+  assert.equal(await ertek(db, 'bank'), 'Raiffeisen Bank');
+  assert.equal(await ertek(db, 'lemondasiFeltetelek'), ALAP_ARAZAS.lemondasiFeltetelek);
+
+  const kezi = await alap();
+  await kezi.prepare(`UPDATE beallitasok SET ertek = '"11773016-11111018-00000000"', modositva = 5 WHERE kulcs = 'bankszamla'`).run();
+  await kezi.prepare(`UPDATE beallitasok SET ertek = '"Saját szöveg"', modositva = 5 WHERE kulcs = 'lemondasiFeltetelek'`).run();
+  await kezi.prepare(`INSERT INTO beallitasok (kulcs, ertek, modositva) VALUES ('bank', '"OTP Bank"', 5)`).run();
+  await futtat(kezi);
+  assert.equal(await ertek(kezi, 'bankszamla'), '11773016-11111018-00000000');
+  assert.equal(await ertek(kezi, 'lemondasiFeltetelek'), 'Saját szöveg');
+  assert.equal(await ertek(kezi, 'bank'), 'OTP Bank');
+  assert.equal(await ertek(kezi, 'kedvezmenyezett'), 'Rákosa Péter', 'az érintetlen kedvezményezett frissül');
+});
+
+test('0003-as alapértékekkel futó adatbázis: a sema() is elvégzi a 0004-es frissítést; új adatbázisban rögtön az új alapértékek', async () => {
+  const { BOVITES_0003, ARAZAS_SOROK_0003 } = await import('../functions/_lib/sema.js');
+  const { ALAP_ARAZAS } = await import('../functions/_lib/arazas.js');
+  const db = d1Utanzat();
+  await db.batch([...SEMA, ...BOVITES, ...BOVITES_0003, ...ARAZAS_SOROK_0003].map((s) => db.prepare(s)));
+  await sema(db);
+  assert.equal(await ertek(db, 'bankszamla'), '12072552-02028841-00100000');
+  assert.equal(await ertek(db, 'lemondasiFeltetelek'), ALAP_ARAZAS.lemondasiFeltetelek);
+
+  const uj = d1Utanzat();
+  await sema(uj);
+  for (const k of ['bank', 'kedvezmenyezett', 'bankszamla', 'lemondasiFeltetelek', 'gyerekDij', 'gyerekFonek', 'maxVendeg']) {
+    assert.deepEqual(await ertek(uj, k), ALAP_ARAZAS[k], k);
+  }
 });

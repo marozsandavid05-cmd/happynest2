@@ -3,10 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALAP_ARAZAS, arSzamol, ejszakaTipus, elolegHatarido, arazasEllenoriz, arazasOsszhang, ftSzoveg,
+  ALAP_ARAZAS, arSzamol, ejszakaTipus, elolegHatarido, arazasEllenoriz, arazasOsszhang, ftSzoveg, bankszamlaNormalizal,
 } from '../functions/_lib/arazas.js';
 
 const b = (valt = {}) => ({ ...ALAP_ARAZAS, ...valt });
+const HET_FO_UZENET = 'Legfeljebb 7 fő foglalhat online. Nagyobb létszámnál hívj minket: +36 20 372 6984.';
 
 test('alapértékek: az ügyfél árlistája, legfeljebb 7 fő, 50% előleg, gyerek 8 000 Ft/éj, nem számít főnek', () => {
   assert.deepEqual(ALAP_ARAZAS.arHetkoznap.slice(0, 7), [45000, 45000, 60000, 70000, 78000, 85000, 90000]);
@@ -18,9 +19,21 @@ test('alapértékek: az ügyfél árlistája, legfeljebb 7 fő, 50% előleg, gye
   assert.equal(ALAP_ARAZAS.gyerekFonek, false);
   assert.equal(ALAP_ARAZAS.gyerekIngyenesKor, 4);
   assert.equal(ALAP_ARAZAS.gyerekFelarKor, 11);
-  assert.equal(ALAP_ARAZAS.bankszamla, '');
-  assert.match(ALAP_ARAZAS.lemondasiFeltetelek, /30/);
-  assert.ok(!/14 napon belül/.test(ALAP_ARAZAS.lemondasiFeltetelek), 'a 14 napon belüli szabály még nyitott, nem kerül a szövegbe');
+});
+
+test('alapértékek az ügyfél 2026-12-18-i válaszai szerint: átutalás a Raiffeisen Bankba, lemondás 30 / 15-29 / 14 napon belül / no-show', () => {
+  assert.equal(ALAP_ARAZAS.bank, 'Raiffeisen Bank');
+  assert.equal(ALAP_ARAZAS.kedvezmenyezett, 'Rákosa Péter');
+  assert.equal(ALAP_ARAZAS.bankszamla, '12072552-02028841-00100000');
+  assert.equal(bankszamlaNormalizal(ALAP_ARAZAS.bankszamla), ALAP_ARAZAS.bankszamla, 'az alapérték átmegy az admin ellenőrzésén');
+  const l = ALAP_ARAZAS.lemondasiFeltetelek;
+  assert.match(l, /legalább 30 nappal a lemondás díjmentes/);
+  assert.match(l, /15-29 nappal .* szállásdíj 50%-át/);
+  assert.match(l, /14 napon belül .* befizetett előleg \(foglaló\) nem jár vissza, .* teljes szállásdíj 100%-át kiszámlázzuk/);
+  assert.match(l, /Meg nem jelenés esetén a teljes szállásdíj \(100%\) fizetendő/);
+  assert.ok(!/vagy a foglaló 50%/.test(l), 'a 15-29 napos sáv a szállásdíj 50%-a, nem „vagy a foglaló”');
+  assert.deepEqual(arazasEllenoriz({ lemondasiFeltetelek: l, bankszamla: ALAP_ARAZAS.bankszamla, bank: ALAP_ARAZAS.bank }),
+    { lemondasiFeltetelek: l, bankszamla: ALAP_ARAZAS.bankszamla, bank: ALAP_ARAZAS.bank });
 });
 
 test('éjszaka típusa: péntek és szombat éjszakája hétvége, vasárnaptól csütörtökig hétköznap', () => {
@@ -57,9 +70,9 @@ test('fős határok: 1, 2, 3, 6 és 7 fő hétköznap és hétvégén', () => {
 
 test('8 fő tiltva: 8 felnőtt és 7 felnőtt + 1 gyerek is 400, a mező nevével', () => {
   assert.throws(() => arSzamol({ erkezes: '2027-03-04', tavozas: '2027-03-05', felnott: 8, gyerekek: [] }, b()),
-    (e) => e.status === 400 && e.extra.mezo === 'felnott' && /legfeljebb 7/.test(e.message));
+    (e) => e.status === 400 && e.extra.mezo === 'felnott' && e.message === HET_FO_UZENET);
   assert.throws(() => arSzamol({ erkezes: '2027-03-04', tavozas: '2027-03-05', felnott: 7, gyerekek: [2] }, b()),
-    (e) => e.status === 400 && e.extra.mezo === 'gyerekek' && /legfeljebb 7/.test(e.message));
+    (e) => e.status === 400 && e.extra.mezo === 'gyerekek' && e.message === HET_FO_UZENET);
   assert.throws(() => arSzamol({ erkezes: '2027-03-04', tavozas: '2027-03-05', felnott: 0, gyerekek: [] }, b()),
     (e) => e.extra.mezo === 'felnott');
 });
@@ -131,7 +144,9 @@ test('beállítás-ellenőrzés: árak, gyerek-szabály, előleg, max fő, banks
     arHetkoznap: ['45000', 45000, 60000, 70000, 78000, 85000, 90000, ''], arHetvege: [50000, 50000, 65000, 75000, 84000, 90000, 95000, null],
     gyerekEgyseg: 'tartozkodas', gyerekFonek: true, gyerekDij: '9000', elolegSzazalek: 40, maxVendeg: 6,
     bankszamla: '11773016 1234 5678-00000000', kedvezmenyezett: ' Rákosa Péter ', lemondasiFeltetelek: ' 30 nap ',
+    bank: '  Raiffeisen   Bank ',
   });
+  assert.equal(ok.bank, 'Raiffeisen Bank');
   assert.deepEqual(ok.arHetkoznap, [45000, 45000, 60000, 70000, 78000, 85000, 90000, null]);
   assert.equal(ok.gyerekDij, 9000);
   assert.equal(ok.gyerekFonek, true);
@@ -147,6 +162,7 @@ test('beállítás-ellenőrzés: árak, gyerek-szabály, előleg, max fő, banks
     [{ elolegSzazalek: 101 }, 'elolegSzazalek'], [{ maxVendeg: 9 }, 'maxVendeg'], [{ maxVendeg: 0 }, 'maxVendeg'],
     [{ bankszamla: '1234' }, 'bankszamla'], [{ lemondasiFeltetelek: '' }, 'lemondasiFeltetelek'],
     [{ gyerekIngyenesKor: 12 }, 'gyerekIngyenesKor'], [{ kedvezmenyezett: 'x'.repeat(101) }, 'kedvezmenyezett'],
+    [{ bank: 'x'.repeat(101) }, 'bank'],
   ];
   for (const [d, mezo] of rossz) {
     assert.throws(() => arazasEllenoriz(d), (e) => e.status === 400 && e.extra.mezo === mezo, JSON.stringify(d));

@@ -87,7 +87,7 @@ test('ár: 8 fő nem foglalható (ervenyes: false, a mező nevével), idegen ori
   const j = await (await ar(env, { erkezes: CSUT, tavozas: csut(1), felnott: 8, gyerekek: [] })).json();
   assert.equal(j.ervenyes, false);
   assert.equal(j.mezo, 'felnott');
-  assert.match(j.hiba, /legfeljebb 7/);
+  assert.equal(j.hiba, 'Legfeljebb 7 fő foglalhat online. Nagyobb létszámnál hívj minket: +36 20 372 6984.');
   assert.equal(j.osszesen, 0);
   assert.equal((await ar(env, { erkezes: CSUT, tavozas: csut(1), felnott: 2 }, { Origin: 'https://masik.example' })).status, 403);
   const rossz = await arVegpont({ ...ctx(env, { method: 'POST', ut: '/api/ar' }), request: new Request(`${ORIGIN}/api/ar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' }) });
@@ -179,6 +179,18 @@ test('foglalás: 8 fő, hiányzó ÁSZF-elfogadás, hibás életkor 400 a mező 
   assert.equal((await outbox(env)).length, 0);
 });
 
+test('foglalás: 8 fő 400, a hibaüzenet a telefonszámmal; 7 fő (6 felnőtt és egy 7 éves) foglalható', async () => {
+  const env = kornyezet();
+  for (const valt of [{ felnott: 8 }, { felnott: 7, gyerekek: [7] }, { felnott: 2, gyerekek: [1, 2, 3, 4, 5, 6] }]) {
+    const r = await foglal(env, torzs(valt));
+    assert.equal(r.status, 400, JSON.stringify(valt));
+    assert.equal((await r.json()).hiba, 'Legfeljebb 7 fő foglalhat online. Nagyobb létszámnál hívj minket: +36 20 372 6984.', JSON.stringify(valt));
+  }
+  const het = await foglal(env, torzs({ felnott: 6, gyerekek: [7] }));
+  assert.equal(het.status, 201);
+  assert.equal((await het.json()).osszesen, 85000 + 90000 + 90000 + 85000 + 4 * 8000, '6 fős ár, plusz a gyerek 8 000 Ft/éj');
+});
+
 test('foglalás: a régi gyerek-darabszám és életkor-szöveg is elfogadott, ha egyezik; különben 400', async () => {
   const env = kornyezet();
   const regi = { ...torzs(), gyerekek: undefined, gyerek: 2, gyerekEletkor: '3 és 7 éves' };
@@ -241,24 +253,51 @@ test('levelek: a vendég „visszaigazolva” levele árrészletezéssel, előle
     'Kedves David teszt!', 'végleges', j.azonosito,
     '2 hétköznapi éjszaka', '2 × 45\u00a0000\u00a0Ft', '2 hétvégi éjszaka', '2 × 50\u00a0000\u00a0Ft',
     'Gyerek', '32\u00a0000\u00a0Ft', 'Összesen', '222\u00a0000\u00a0Ft', 'Előleg (50%)', '111\u00a0000\u00a0Ft',
-    'Érkezéskor fizetendő', 'készpénz, átutalás, SZÉP-kártya (OTP, K&H, MBH)',
-    'A fizetés részleteiről külön tájékoztatunk', '30 nappal', 'https://happynest.example/aszf',
+    'Érkezéskor fizetendő', '30 nappal', 'https://happynest.example/aszf',
   ]) assert.ok(sz.includes(resz), `vendég: ${resz}`);
   assert.ok(vendeg.html.includes('href="https://happynest.example/aszf"'));
   assert.ok(vendeg.html.includes('K&amp;H'));
-  assert.ok(!/Számlaszám/.test(sz), 'számlaszám nélkül nem ír számlaszámot');
   assert.ok(/\d{4}\. \S+ \d{1,2}\./.test(sz), 'a határidő magyar dátummal');
+  assert.ok(!sz.includes('külön tájékoztatunk'), 'az alapbeállításban van bankszámla');
+});
+
+test('levelek: alapbeállítással a vendég levelében az átutalás adatai, a SZÉP-kártyás és a készpénzes fizetés, és a 14 napos lemondási szabály', async () => {
+  const env = kornyezet();
+  const j = await (await foglal(env, torzs())).json();
+  const vendeg = (await outbox(env)).find((l) => l.tipus === 'vendeg-foglalas-visszaigazolva');
+  const sz = vendeg.szoveg;
+  for (const resz of [
+    'Átutalással: a közleménybe írd be a foglalás azonosítóját',
+    'Kedvezményezett: Rákosa Péter', 'Bank: Raiffeisen Bank', 'Számlaszám: 12072552-02028841-00100000', `Közlemény: ${j.azonosito}`,
+    'SZÉP-kártyával (OTP, K&H, MBH): a kártyát kiadó bank SZÉP-kártyás honlapján keresd meg a HappyNest Vendégházat, és ott fizesd be az előleget.',
+    'Készpénzzel: a fennmaradó összeget érkezéskor, a helyszínen is kifizetheted.',
+    'Az érkezés előtti 14 napon belül történő lemondásnál a befizetett előleg (foglaló) nem jár vissza, és a teljes szállásdíj 100%-át kiszámlázzuk.',
+    'Meg nem jelenés esetén a teljes szállásdíj (100%) fizetendő.',
+  ]) assert.ok(sz.includes(resz), `vendég: ${resz}`);
+  assert.ok(vendeg.html.includes('Raiffeisen Bank'));
+  assert.ok(vendeg.html.includes('SZÉP-kártyával (OTP, K&amp;H, MBH)'));
 });
 
 test('levelek: beállított bankszámlával a levél tartalmazza a kedvezményezettet, a számlaszámot és a közleményt', async () => {
   const env = kornyezet();
-  assert.equal((await adminHiv(env, 'PUT', '/api/admin/beallitasok', { bankszamla: '1177301611111018', kedvezmenyezett: 'David teszt' })).status, 200);
+  assert.equal((await adminHiv(env, 'PUT', '/api/admin/beallitasok', { bankszamla: '1177301611111018', kedvezmenyezett: 'David teszt', bank: 'OTP Bank' })).status, 200);
   const j = await (await foglal(env, torzs())).json();
   const vendeg = (await outbox(env)).find((l) => l.tipus === 'vendeg-foglalas-visszaigazolva');
   assert.ok(vendeg.szoveg.includes('Számlaszám: 11773016-11111018'));
   assert.ok(vendeg.szoveg.includes('Kedvezményezett: David teszt'));
+  assert.ok(vendeg.szoveg.includes('Bank: OTP Bank'));
   assert.ok(vendeg.szoveg.includes(`Közlemény: ${j.azonosito}`));
   assert.ok(!vendeg.szoveg.includes('külön tájékoztatunk'));
+  assert.ok(!vendeg.szoveg.includes('Raiffeisen'));
+
+  // üres bankszámlával az átutalás adatai helyett „külön tájékoztatunk”, a SZÉP-kártya és a készpénz marad
+  assert.equal((await adminHiv(env, 'PUT', '/api/admin/beallitasok', { bankszamla: '' })).status, 200);
+  await foglal(env, torzs({ erkezes: csut(10), tavozas: csut(12) }));
+  const ures = (await outbox(env)).filter((l) => l.tipus === 'vendeg-foglalas-visszaigazolva').at(-1);
+  assert.ok(ures.szoveg.includes('Átutalással: az átutalás adatairól külön tájékoztatunk.'));
+  assert.ok(!ures.szoveg.includes('Számlaszám'));
+  assert.ok(ures.szoveg.includes('SZÉP-kártyával (OTP, K&H, MBH)'));
+  assert.ok(ures.szoveg.includes('Készpénzzel'));
 });
 
 test('Google Naptár: „Foglalás · név” esemény a foglalás színével, a leírásban ár, előleg és előleg-állapot', async () => {
@@ -342,6 +381,12 @@ test('admin: ártábla szerkesztése; az új ár azonnal érvényes, a hiányos 
   assert.deepEqual(b0.arHetkoznap.slice(0, 7), [45000, 45000, 60000, 70000, 78000, 85000, 90000]);
   assert.equal(b0.maxVendeg, 7);
   assert.equal(b0.gyerekEgyseg, 'ej');
+  assert.equal(b0.gyerekDij, 8000);
+  assert.equal(b0.gyerekFonek, false);
+  assert.equal(b0.bank, 'Raiffeisen Bank');
+  assert.equal(b0.kedvezmenyezett, 'Rákosa Péter');
+  assert.equal(b0.bankszamla, '12072552-02028841-00100000');
+  assert.match(b0.lemondasiFeltetelek, /14 napon belül/);
 
   const ujHk = [46000, 46000, 61000, 71000, 79000, 86000, 91000, null];
   const r = await adminHiv(env, 'PUT', '/api/admin/beallitasok', { arHetkoznap: ujHk, gyerekEgyseg: 'tartozkodas', gyerekFonek: true, elolegSzazalek: 30 });
