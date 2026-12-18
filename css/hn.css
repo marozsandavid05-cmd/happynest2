@@ -489,10 +489,10 @@ figcaption a{color:inherit}
 .fu-ido .fu-ej dd{font:400 22px/1.2 var(--d);color:var(--lampa)}
 .fu-var{color:var(--ink2)!important}
 .fu-torol{margin-top:10px;min-height:44px;padding:0;background:none;border:0;color:var(--ink);font:500 15px/1 var(--t);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em;cursor:pointer}
-/* a mezők témák szerint csoportban: megérkezés, kik jöttök, elérhetőség, egyéb; a rokon mezők egy sorban */
+/* a mezők témák szerint csoportban: megérkezés, vendégek, elérhetőség, egyéb; a rokon mezők egy sorban */
 .fu-mezok{margin-top:24px}
 .fu-csop{border:0;margin:0;padding:0;min-width:0}
-.fu-csop+.fu-csop{margin-top:34px}
+.fu-csop+.fu-csop,.fu-ar+.fu-csop{margin-top:34px}
 .fu-csop-cim{float:left;width:100%;padding:0;margin:0 0 14px;font:400 21px/1.2 var(--d);color:var(--ink)}
 .fu-csop>*+*{margin-top:16px}
 .fu-csop>legend+*{clear:both;margin-top:0}
