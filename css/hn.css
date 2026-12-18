@@ -877,12 +877,12 @@ main section .par>figure img{width:100%!important}
 .arlista .al-fej .torzs{grid-column:6/11}
 .arlista .al-tart{grid-column:2/12}
 .al-ures{color:var(--ink2);font-size:17px}
-.al-tabla{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.al-tabla{width:100%;border-collapse:collapse}
 .al-tabla th,.al-tabla td{padding:16px 0;text-align:left;font-weight:400;box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--ink) 16%,transparent)}
 .al-tabla thead th{vertical-align:bottom;padding-top:0;font:600 15px/1.3 var(--t);color:var(--ink)}
 .al-tabla thead small{display:block;font-weight:400;font-size:14px;color:var(--ink2);margin-top:2px}
 .al-tabla tbody th{font:400 clamp(20px,1.6vw,26px)/1.2 var(--d);color:var(--ink2);width:28%}
-.al-tabla td{font:400 clamp(26px,2.6vw,42px)/1.1 var(--d);letter-spacing:-.01em}
+.al-tabla td{font:400 clamp(26px,2.6vw,42px)/1.1 var(--d);letter-spacing:-.01em;font-variant-numeric:lining-nums tabular-nums}
 .al-tabla td+td{color:var(--akc)}
 .al-megj{list-style:none;margin:clamp(28px,4vh,44px) 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px var(--koz)}
 .al-megj b{display:block;font:600 15px/1.3 var(--t);margin-bottom:6px}

@@ -266,7 +266,7 @@
     h += '</dl><button type="button" class="fu-torol">Kijelölés törlése</button>';
     box.innerHTML = h;
     box.querySelector('.fu-torol').addEventListener('click', function () { torol(); var td = app.querySelector('td[tabindex="0"]'); if (td) td.focus(); });
-    if (erk && tav) hibaTorol('idoszak');
+    hibaTorol('idoszak');
     arKer();
   }
 
@@ -367,12 +367,22 @@
       w.hnAr.szamol(t).then(function (v) {
         if (sorsz !== arSor) return;
         if (v.ok) { arAdat = v.ar; arDoboz(arHTML(v.ar), 'kesz'); return; }
-        arDoboz('<p class="fu-ar-hiba">' + (v.hiba ? esc(v.hiba) : 'Az árat most nem sikerült kiszámolni. Próbáld újra pár perc múlva, vagy hívj minket: <a class="szoveg-link" href="tel:+36203726984">+36 20 372 6984</a>') + '</p>', 'hiba');
+        /* az időszakra szóló hiba lehet, hogy közben foglalt lett: friss naptár, és ha ütközik, ugyanaz az út, mint a 409-nél */
+        if (v.hiba && (v.mezo === 'erkezes' || v.mezo === 'tavozas' || v.mezo === 'idoszak')) {
+          var e0 = t.erkezes, t0 = t.tavozas;
+          betolt(function (a) {
+            if (!a || sorsz !== arSor || erk !== e0 || tav !== t0) return;
+            atvesz(a);
+            if (utkozes(erk, tav)) { foglaltLett(v.hiba, false); return; }
+            rajz(0);
+          });
+        }
+        arDoboz('<p class="fu-ar-hiba" tabindex="-1">' + (v.hiba ? esc(v.hiba) : 'Az árat most nem sikerült kiszámolni. Próbáld újra pár perc múlva, vagy hívj minket: <a class="szoveg-link" href="tel:+36203726984">+36 20 372 6984</a>') + '</p>', 'hiba');
       });
     }, 220);
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  var TIPUS = { hetkoznap: 'hétköznap', hetvege: 'hétvége' };
+  var TIPUS = { hetkoznap: 'hétközi ár', hetvege: 'hétvégi ár' };
   function arHTML(a) {
     var ft = w.hnAr.ft, ej = a.ejszakak;
     var lista = '<ol class="fu-ejek">' + ej.map(function (e) {
@@ -389,11 +399,21 @@
     return h;
   }
 
+  /* a kiválasztott időszak közben foglalt lett: a naptár már friss adattal rajzol, a kijelölés törlődik, az adatok maradnak */
+  function foglaltLett(szov, fokuszal) {
+    erk = tav = elo = null;
+    rajz(0);
+    idoszakKi();
+    uzen('A naptárt frissítettük, a kijelölést töröltük.');
+    var c = hibaKi('idoszak', szov);
+    if (fokuszal && c && c.focus) c.focus();
+  }
+
   function emailTiszta(v) { return v.trim().replace(/\.+$/, ''); }
   /* a hibák a mezők sorrendjében: az első hibás mező kapja a fókuszt */
-  function ellenoriz() {
+  function ellenoriz(hiSz) {
     var h = [];
-    if (!erk || !tav) h.push(['idoszak', erk ? 'Válaszd ki a távozás napját is a naptárban.' : 'Válaszd ki a naptárban az érkezés és a távozás napját.']);
+    if (!erk || !tav) h.push(['idoszak', hiSz || (erk ? 'Válaszd ki a távozás napját is a naptárban.' : 'Válaszd ki a naptárban az érkezés és a távozás napját.')]);
     if (!/^(1[4-9]|2[0-3]):(00|30)$/.test(F('erkezesIdo').value)) h.push(['erkezesIdo', 'Válaszd ki, nagyjából hánykor érkeztek.']);
     var koz = radioErtek('kozlekedes');
     if (!koz) h.push(['kozlekedes', 'Válaszd ki, hogyan érkeztek.']);
@@ -413,7 +433,10 @@
     else if (!/^\+?\d{7,15}$/.test(tel)) h.push(['telefon', 'Ez a telefonszám nem tűnik teljesnek. Például: +36 20 123 4567']);
     if (!F('adatkezeles').checked) h.push(['adatkezeles', 'A foglaláshoz ehhez hozzá kell járulnod.']);
     if (!F('aszf').checked) h.push(['aszf', 'A foglaláshoz fogadd el az ÁSZF-et és a lemondási feltételeket.']);
-    if (!h.length && arAll !== 'kesz') h.push(['ar', arAll === 'tolt' ? 'Még számoljuk az árat. Pár másodperc, és foglalhatsz.' : 'Foglalás előtt látnod kell az árat. Ellenőrizd a dátumokat és a létszámot.']);
+    if (!h.length && arAll !== 'kesz') {
+      if (arAll === 'hiba' && urlap.querySelector('.fu-ar-hiba')) h.push(['arHiba', '']);
+      else h.push(['ar', arAll === 'tolt' ? 'Még számoljuk az árat. Pár másodperc, és foglalhatsz.' : 'Foglalás előtt látnod kell az árat. Ellenőrizd a dátumokat és a létszámot.']);
+    }
     return h;
   }
 
@@ -421,9 +444,11 @@
   function bekuld(e) {
     e.preventDefault();
     if (kuldes) return;
+    /* ha az időszakot azért töröltük, mert közben foglalt lett, a konkrét ok marad kint */
+    var hi = d.getElementById('hiba-idoszak'), hiSz = !erk && hi && !hi.hidden ? hi.textContent : '';
     mindTorol();
-    var h = ellenoriz();
-    if (h.length) { var elso = null; h.forEach(function (x) { var c = hibaKi(x[0], x[1]); if (!elso) elso = c; }); if (elso && elso.focus) elso.focus(); return; }
+    var h = ellenoriz(hiSz);
+    if (h.length) { var elso = null; h.forEach(function (x) { var c = x[0] === 'arHiba' ? urlap.querySelector('.fu-ar-hiba') : hibaKi(x[0], x[1]); if (!elso) elso = c; }); if (elso && elso.focus) elso.focus(); return; }
     var kutya = radioErtek('kutya') === 'igen', koz = radioErtek('kozlekedes');
     var test = {
       nev: F('nev').value.trim(), email: emailTiszta(F('email').value), telefon: F('telefon').value.trim(),
@@ -452,7 +477,7 @@
           mezo = 'idoszak';
           if (!(typeof v.j.hiba === 'string' && v.j.hiba)) szov = 'Ezt az időszakot közben valaki lefoglalta. Frissítettük a naptárt, válassz másik időpontot.';
           /* közben foglalt lett: friss naptár, a kijelölés törölve, az adatok maradnak */
-          betolt(function (a) { if (a) { atvesz(a); if (erk && tav && utkozes(erk, tav)) { erk = tav = null; jelol(); idoszakKi(); hibaKi('idoszak', szov); } rajz(0); } });
+          betolt(function (a) { if (a) { atvesz(a); if (erk && tav && utkozes(erk, tav)) foglaltLett(szov, false); else rajz(0); } });
         }
         var c = hibaKi(/^[A-Za-z]+$/.test(mezo) ? mezo : 'altalanos', szov);
         if (c && c.focus) c.focus();
@@ -488,7 +513,7 @@
     s.focus({ preventScroll: true });
     if (w.lenis && !reduce) w.lenis.scrollTo(s, { offset: -120 }); else s.scrollIntoView({ block: 'nearest' });
     /* a frissen lefoglalt napok a naptárban is foglaltak legyenek */
-    betolt(function (a) { if (a) { atvesz(a); erk = tav = null; rajz(0); } });
+    betolt(function (a) { if (a) { atvesz(a); erk = tav = elo = null; rajz(0); uzen(''); } });
     if (w.hnRefresh) w.hnRefresh();
   }
 
