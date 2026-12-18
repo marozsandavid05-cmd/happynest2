@@ -88,7 +88,7 @@ afterEach(() => {
 // ---------------------------------------------------------------- segédek
 
 const kornyezet = (extra = {}) => ({
-  DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', GOOGLE_SA_KEY: SA_KEY, GOOGLE_NAPTAR_ID: NAPTAR, ...extra,
+  DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', GOOGLE_SA_KEY: SA_KEY, GOOGLE_NAPTAR_ID: NAPTAR, ...extra,
 });
 
 async function hiv(fn, env, { method = 'GET', ut, body, params = {}, admin: adminE = false } = {}) {

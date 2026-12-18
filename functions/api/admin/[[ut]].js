@@ -6,10 +6,14 @@
 //   DELETE keres/:id                      a kérés végleges törlése
 //   POST   foglalas                       kézi foglalás (telefonos, szallas.hu-s vendég)
 //   PUT    foglalas/:id                   módosítás
-//   DELETE foglalas/:id
+//   DELETE foglalas/:id                   törlés levél nélkül (például elírt kézi foglalás)
+//   POST   foglalas/:id/eloleg { megerkezett: true|false }   az előleg megérkezett (vagy a jelölés visszavonása)
+//   POST   foglalas/:id/lemond { indok? }  lemondás: a napok felszabadulnak, a vendég levelet kap
 //   POST   lezaras { tol, ig, ok }        nap vagy napok lezárása (karbantartás, saját használat)
 //   DELETE lezaras/:id
-//   PUT    beallitasok                    { minEj?, ertesitesiCim?, icalImport? }
+//   PUT    beallitasok                    { minEj?, ertesitesiCim?, icalImport?, és az ártábla: arHetkoznap?, arHetvege?,
+//                                            maxVendeg?, gyerekIngyenesKor?, gyerekFelarKor?, gyerekDij?, gyerekEgyseg?,
+//                                            gyerekFonek?, elolegSzazalek?, lemondasiFeltetelek?, bankszamla?, kedvezmenyezett? }
 //   GET    ical-link                      a kiadott iCal-naptár címe (titkos kulccsal)
 //   POST   ical-link/uj                   új kulcs (a régi cím megszűnik)
 //   POST   ical-import                    a külső naptárak beolvasása most
@@ -26,7 +30,8 @@ import {
   ejszakaFoglal, ejszakaFelszabadit, batchUtkozessel, ujAzonosito,
 } from '../../_lib/tarolo.js';
 import { levelSorok, hatterKuldes } from '../../_lib/mailer.js';
-import { vendegVisszaigazolva, vendegElutasitva } from '../../_lib/levelek.js';
+import { vendegVisszaigazolva, vendegElutasitva, vendegFoglalasLemondva } from '../../_lib/levelek.js';
+import { arazasOsszhang } from '../../_lib/arazas.js';
 import { sorbaUtasitasok, naptarHatter, naptarSzinkron, naptarAllapot, bekotve } from '../../_lib/gnaptar.js';
 import { importFuttat, cimRovid } from '../../_lib/ical-import.js';
 
@@ -64,8 +69,10 @@ async function attekintes(context) {
   const [k, f, l, b, imp, gn] = await Promise.all([
     db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, uzenet, allapot, elutasitas_oka, letrehozva, ${RESZLET_OSZLOPOK}
       FROM keresek WHERE allapot = 'fuggo' OR modositva >= ? ORDER BY allapot != 'fuggo', erkezes LIMIT 200`).bind(regiHatar).all(),
-    db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, forras, ${RESZLET_OSZLOPOK}
-      FROM foglalasok WHERE torolve_at IS NULL AND tavozas >= ? ORDER BY erkezes LIMIT 300`).bind(napHozzaad(ma, -60)).all(),
+    // a lemondott foglalás is látszik (áthúzva), a törölt nem
+    db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, megjegyzes, forras, ${RESZLET_OSZLOPOK},
+        osszesen, eloleg, eloleg_hatarido, eloleg_megerkezett, ar_reszletek, lemondva_at, lemondas_oka
+      FROM foglalasok WHERE (torolve_at IS NULL OR lemondva_at IS NOT NULL) AND tavozas >= ? ORDER BY erkezes LIMIT 300`).bind(napHozzaad(ma, -60)).all(),
     db.prepare(`SELECT id, tol, ig, ok FROM lezarasok WHERE torolve_at IS NULL AND ig >= ? ORDER BY tol LIMIT 200`).bind(napHozzaad(ma, -60)).all(),
     beallitasok(db),
     db.prepare(`SELECT url, allapot, uzenet, esemenyek, utolso_proba, utolso_siker FROM import_allapot`).all(),
@@ -249,6 +256,39 @@ async function foglalasTorol(context, id) {
   return json({ ok: true });
 }
 
+async function eloleg(context, id) {
+  const db = context.env.DB;
+  await foglalasBetolt(db, id);
+  const d = await jsonOlvas(context.request);
+  if (typeof d.megerkezett !== 'boolean') throw new HttpError(400, 'Jelöld, hogy az előleg megérkezett-e.', { mezo: 'megerkezett' });
+  const most = Date.now();
+  await db.batch([
+    db.prepare(`UPDATE foglalasok SET eloleg_megerkezett = ?, modositva = ? WHERE id = ? AND torolve_at IS NULL`).bind(d.megerkezett ? most : null, most, id),
+    ...sorbaUtasitasok(db, [id], most),
+  ]);
+  naptarHatter(context, context.env, db, [id], { origin: origin(context) });
+  return json({ ok: true, elolegMegerkezett: d.megerkezett ? most : null });
+}
+
+async function lemond(context, id) {
+  const db = context.env.DB;
+  const f = await foglalasBetolt(db, id);
+  const d = await jsonOlvas(context.request);
+  const indok = szoveg(d.indok, 1000, 'indok', 'Az indok');
+  const most = Date.now();
+  await db.batch([
+    db.prepare(`UPDATE foglalasok SET torolve_at = ?, lemondva_at = ?, lemondas_oka = ?, modositva = ? WHERE id = ? AND torolve_at IS NULL`)
+      .bind(most, most, indok, most, id),
+    ejszakaFelszabadit(db, `f:${id}`),
+    ...(f.email ? levelSorok(db, id, [vendegFoglalasLemondva(f, indok)], most) : []),
+    ...sorbaUtasitasok(db, [id], most),
+    valtozott(db, most),
+  ]);
+  naptarHatter(context, context.env, db, [id], { origin: origin(context) });
+  hatterKuldes(context, context.env, db);
+  return json({ ok: true, level: Boolean(f.email) });
+}
+
 // ---------------------------------------------------------------- lezárás
 
 async function lezarasUj(context) {
@@ -295,6 +335,8 @@ async function lezarasTorol(context, id) {
 async function beallitasMent(context) {
   const db = context.env.DB;
   const uj = beallitasEllenoriz(await jsonOlvas(context.request));
+  // az ártábla összhangja a mentés utáni teljes beállításon (a max fő minden létszámához kell ár)
+  arazasOsszhang({ ...(await beallitasok(db)), ...uj });
   const most = Date.now();
   const ut = Object.entries(uj).map(([k, v]) => beallitasIr(db, k, v, most));
   if (ut.length) await db.batch([...ut, valtozott(db, most)]);
@@ -320,6 +362,8 @@ export const onRequest = async (context) => {
       if (a === 'keres' && b && c === 'visszaigazol') return visszaigazol(context, b);
       if (a === 'keres' && b && c === 'elutasit') return elutasit(context, b);
       if (a === 'foglalas' && !b) return foglalasUj(context);
+      if (a === 'foglalas' && b && c === 'eloleg') return eloleg(context, b);
+      if (a === 'foglalas' && b && c === 'lemond') return lemond(context, b);
       if (a === 'lezaras' && !b) return lezarasUj(context);
       if (a === 'ical-link' && b === 'uj' && !c) return titokUj(context.env.DB, 'ical-kulcs').then((k) => json({ url: icalCim(context, k) }));
       if (a === 'ical-import' && !b) return importFuttat(context.env, context.env.DB).then((eredmeny) => json({ eredmeny }));

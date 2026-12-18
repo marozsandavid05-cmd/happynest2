@@ -16,7 +16,8 @@ const MA = budapestiMa();
 const nap = (n) => napHozzaad(MA, n);
 
 function kornyezet(extra = {}) {
-  return { DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', ...extra };
+  // a kérés-mód (FOGLALAS_MOD=keres) folyamata; az azonnali foglalás tesztjei: azonnali.test.mjs
+  return { DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', ...extra };
 }
 
 function ctx(env, { method = 'GET', ut, body, fejlec = {}, params = {} }) {
@@ -72,7 +73,8 @@ test('naptár: üres adatbázison minden nap szabad, a fix szabályokkal, cache 
   assert.equal(j.erkezes, '14:00');
   assert.equal(j.tavozas, '10:00');
   assert.equal(j.minEj, 1);
-  assert.equal(j.maxVendeg, 8);
+  assert.equal(j.maxVendeg, 7);
+  assert.equal(j.foglalasMod, 'keres');
   assert.ok(!Number.isNaN(Date.parse(j.frissitve)));
   assert.deepEqual(j.napok.map((n) => n.allapot), ['mult', 'mult', 'szabad', 'szabad', 'szabad']);
 

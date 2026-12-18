@@ -3,6 +3,7 @@
 import { HttpError } from './http.js';
 import { napHozzaad } from './datum.js';
 import { normalizalEmail } from './email-cim.js';
+import { ALAP_ARAZAS, ARAZAS_KULCSOK, arazasEllenoriz } from './arazas.js';
 
 // I, L, O, 0 és 1 nélkül: telefonban is egyértelmű, és az L a lezárások elem-azonosítójának előtagja
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -20,11 +21,19 @@ export function veletlenTitok(bajt = 24) {
 
 export const ALAP_BEALLITAS = { minEj: 1, ertesitesiCim: 'happynest.vendeghaz@gmail.com', icalImport: [] };
 
+const BEALLITAS_KULCSOK = [...Object.keys(ALAP_BEALLITAS), ...ARAZAS_KULCSOK];
+
+/** Az összes beállítás (az alapbeállítások és az ártábla), a hiányzó vagy hibás sor helyett az alapértékkel. */
 export async function beallitasok(db) {
-  const { results } = await db.prepare(`SELECT kulcs, ertek FROM beallitasok WHERE kulcs IN ('minEj', 'ertesitesiCim', 'icalImport')`).all();
-  const b = { ...ALAP_BEALLITAS, icalImport: [] };
+  const { results } = await db.prepare(`SELECT kulcs, ertek FROM beallitasok WHERE kulcs IN (${BEALLITAS_KULCSOK.map(() => '?').join(', ')})`)
+    .bind(...BEALLITAS_KULCSOK).all();
+  const b = structuredClone({ ...ALAP_BEALLITAS, ...ALAP_ARAZAS });
   for (const r of results || []) {
-    try { b[r.kulcs] = JSON.parse(r.ertek); } catch { /* hibás sor: marad az alapérték */ }
+    let v;
+    try { v = JSON.parse(r.ertek); } catch { continue; /* hibás sor: marad az alapérték */ }
+    // csak azonos típusú érték írhatja felül az alapértéket (egy sérült sor ne törje el az árszámítást)
+    const alap = b[r.kulcs];
+    if (Array.isArray(alap) ? Array.isArray(v) : typeof v === typeof alap) b[r.kulcs] = v;
   }
   return b;
 }
@@ -67,7 +76,7 @@ export function beallitasEllenoriz(d) {
     if (!Array.isArray(d.icalImport) || d.icalImport.length > 5) throw new HttpError(400, 'Legfeljebb 5 iCal-cím adható meg.', { mezo: 'icalImport' });
     ki.icalImport = [...new Set(d.icalImport.map((x) => String(x).trim()).filter(Boolean).map(icalUrlEllenoriz))];
   }
-  return ki;
+  return { ...ki, ...arazasEllenoriz(d) };
 }
 
 // ---------------------------------------------------------------- titkok

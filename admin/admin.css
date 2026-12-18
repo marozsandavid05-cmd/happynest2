@@ -60,6 +60,17 @@ main:focus{outline:none}
 .cimke.elutasitott{background:#E4E2DA;color:#46443C}
 .cimke.kezi{background:#E4E2DA;color:#46443C}
 .cimke.keres{background:var(--szabad-h);color:var(--szabad)}
+.cimke.eloleg-var{background:var(--fuggo-h);color:var(--fuggo)}
+.cimke.lemondva{background:var(--foglalt-h);color:var(--foglalt)}
+.kartya.lemondott .idoszak{text-decoration:line-through;text-decoration-thickness:1px;color:var(--ink2)}
+
+/* ártábla */
+.artabla-doboz{overflow-x:auto;margin-top:10px}
+.artabla{border-collapse:collapse;width:100%;max-width:560px}
+.artabla th,.artabla td{padding:4px 8px 4px 0;text-align:left;font-weight:500}
+.artabla thead th{font-size:14px;color:var(--ink2);font-weight:600;padding-bottom:6px}
+.artabla tbody th{white-space:nowrap;font-family:var(--d);font-weight:400;font-size:18px;padding-right:14px}
+.artabla input{min-width:110px}
 
 /* gombok, űrlap */
 .gombsor{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}

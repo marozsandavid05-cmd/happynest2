@@ -7,7 +7,7 @@ import { sema } from '../_lib/sema.js';
 import { ervenyesDatum, napHozzaad, napKulonbseg, budapestiMa } from '../_lib/datum.js';
 import { napAllapotok } from '../_lib/napallapot.js';
 import { beallitasok, foglaltLista, naptarValtozott } from '../_lib/tarolo.js';
-import { MAX_VENDEG } from '../_lib/keres-ellenorzes.js';
+import { foglalasMod } from '../_lib/foglalas.js';
 
 const MAX_NAP = 400;
 
@@ -37,7 +37,8 @@ export async function onRequest(context) {
       erkezes: '14:00',
       tavozas: '10:00',
       minEj: b.minEj,
-      maxVendeg: MAX_VENDEG,
+      maxVendeg: b.maxVendeg,
+      foglalasMod: foglalasMod(env),
       frissitve: valt || new Date().toISOString(),
       napok,
     }, 200, { 'Cache-Control': 'public, max-age=60', ...corsFejlec(request, env) });

@@ -1,4 +1,4 @@
-/* HappyNest admin: kérések, naptár, foglalások, beállítások. Könyvtár nélkül; a felhasználói adat csak
+/* HappyNest admin: foglalások (előleg, lemondás), naptár, kérések, árak, beállítások. Könyvtár nélkül; a felhasználói adat csak
    textContent-ként kerül az oldalra (nincs innerHTML). */
 (function () {
   'use strict';
@@ -69,6 +69,10 @@
     else if (r.kozlekedes) sorok.push(['Számlázás', 'a foglaló nevére']);
     return sorok;
   }
+
+  /** 190 000 Ft (nem törő szóközzel). */
+  function ft(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0Ft'; }
+  function rovidNap(s) { return s ? rovidDatum(s) : ''; }
 
   function idopont(ms) {
     return new Date(ms).toLocaleString('hu-HU', { timeZone: 'Europe/Budapest', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -279,33 +283,80 @@
     }, uj ? 'A foglalás bekerült a naptárba.' : 'A foglalást módosítottuk.');
   }
 
+  /** Az ár és az előleg sorai (csak a weboldalon, árlistával foglalt foglalásnál van ár). */
+  function arAdatok(f) {
+    if (f.osszesen == null) return [];
+    var sorok = [['Ár', ft(f.osszesen)], ['Előleg', ft(f.eloleg) + (f.eloleg_hatarido ? ', határidő ' + rovidNap(f.eloleg_hatarido) : '')]];
+    if (!f.lemondva_at) sorok.push(['Előleg állapota', f.eloleg_megerkezett ? 'megérkezett (' + idopont(f.eloleg_megerkezett) + ')' : 'még nem érkezett meg']);
+    sorok.push(['Érkezéskor fizetendő', ft(f.osszesen - f.eloleg)]);
+    return sorok;
+  }
+
+  function foglalasCimke(f) {
+    if (f.lemondva_at) return h('span', { class: 'cimke lemondva' }, 'Lemondva');
+    if (f.osszesen != null) return f.eloleg_megerkezett ? h('span', { class: 'cimke keres' }, 'Előleg megérkezett') : h('span', { class: 'cimke eloleg-var' }, 'Előlegre vár');
+    return h('span', { class: 'cimke ' + f.forras }, f.forras === 'keres' ? 'Weboldalról' : 'Kézi');
+  }
+
+  function lemondoUrlap(kartya, f) {
+    var urlap = h('form', { class: 'urlap szakasz' },
+      mezo('A lemondás oka', { tag: 'textarea', name: 'indok', maxlength: 1000 }, 'nem kötelező; ha megírod, a vendégnek szóló levélbe kerül'),
+      h('p', { class: 'halk kicsi' }, f.email ? 'A napok felszabadulnak, és a vendég levelet kap a lemondásról.' : 'A napok felszabadulnak. A vendégnek nincs e-mail-címe, ezért levelet nem kap.'),
+      h('div', { class: 'gombsor' }, h('button', { type: 'submit', class: 'nem' }, 'Lemondás véglegesítése')));
+    urlapKuld(urlap, function (d) { return hivas('POST', 'foglalas/' + f.id + '/lemond', d); }, 'A foglalást lemondtuk, a napok szabadok.');
+    kartya.appendChild(urlap);
+    urlap.querySelector('textarea').focus();
+  }
+
   function foglalasKartya(f, nyitva) {
-    var kartya = h('li', { class: 'kartya' + (nyitva ? ' kiemelt' : ''), id: 'foglalas-' + f.id },
-      h('div', { class: 'kartya-fej' }, h('h3', null, f.nev), h('span', { class: 'cimke ' + f.forras }, f.forras === 'keres' ? 'Weboldalról' : 'Kézi')),
+    var kartya = h('li', { class: 'kartya' + (nyitva ? ' kiemelt' : '') + (f.lemondva_at ? ' lemondott' : ''), id: 'foglalas-' + f.id },
+      h('div', { class: 'kartya-fej' }, h('h3', null, f.nev), foglalasCimke(f)),
       h('p', { class: 'idoszak' }, idoszak(f.erkezes, f.tavozas)),
-      adatlista([['Vendégek', letszam(f)]].concat(reszletSorok(f), [['Telefon', telLink(f.telefon)], ['E-mail', mailLink(f.email)], ['Megjegyzés', f.megjegyzes, 'uzenet-szoveg']])));
-    var szerk = h('details', { class: 'panel szakasz', open: nyitva || null }, h('summary', null, 'Módosítás'), h('div', { class: 'belso' }, foglalasUrlap(f)));
-    var torol = h('button', { type: 'button', class: 'nem' }, 'Foglalás törlése');
+      adatlista([['Vendégek', letszam(f)]].concat(arAdatok(f), reszletSorok(f), [
+        ['Telefon', telLink(f.telefon)], ['E-mail', mailLink(f.email)], ['Megjegyzés', f.megjegyzes, 'uzenet-szoveg'],
+        ['Lemondva', f.lemondva_at ? idopont(f.lemondva_at) : ''], ['Lemondás oka', f.lemondas_oka, 'uzenet-szoveg'], ['Azonosító', f.id],
+      ])));
+    if (f.lemondva_at) return kartya;
+    var gombok = h('div', { class: 'gombsor' });
+    if (f.osszesen != null) {
+      var eloleg = h('button', { type: 'button', class: f.eloleg_megerkezett ? 'masodlagos' : 'igen' }, f.eloleg_megerkezett ? 'Előleg jelölésének visszavonása' : 'Előleg megérkezett');
+      eloleg.addEventListener('click', muvelet(eloleg, function () {
+        return hivas('POST', 'foglalas/' + f.id + '/eloleg', { megerkezett: !f.eloleg_megerkezett });
+      }, f.eloleg_megerkezett ? 'Az előleg jelölését visszavontuk.' : 'Jelöltük: az előleg megérkezett.'));
+      gombok.append(eloleg);
+    }
+    var lemond = h('button', { type: 'button', class: 'nem' }, 'Lemondás');
+    lemond.addEventListener('click', function () { lemondoUrlap(kartya, f); lemond.hidden = true; });
+    var torol = h('button', { type: 'button', class: 'masodlagos' }, 'Törlés');
     torol.addEventListener('click', function (ev) {
-      if (!confirm('Biztosan törlöd ' + f.nev + ' foglalását? A napok újra szabadok lesznek.')) return;
+      if (!confirm('Biztosan törlöd ' + f.nev + ' foglalását? A napok újra szabadok lesznek, a vendég nem kap értesítést. Ha a vendég lemondta, inkább a Lemondás gombot használd.')) return;
       muvelet(torol, function () { return hivas('DELETE', 'foglalas/' + f.id); }, 'A foglalást töröltük, a napok szabadok.')(ev);
     });
-    kartya.append(szerk, h('div', { class: 'gombsor' }, torol));
+    gombok.append(lemond, torol);
+    var szerk = h('details', { class: 'panel szakasz', open: nyitva || null }, h('summary', null, 'Módosítás'), h('div', { class: 'belso' },
+      f.osszesen != null ? h('p', { class: 'halk kicsi' }, 'Az ár a foglaláskor rögzült, a módosítás nem számolja újra.') : null, foglalasUrlap(f)));
+    kartya.append(gombok, szerk);
     return kartya;
   }
 
   function nezetFoglalasok(nyitottId) {
     var ma = allapot.ma;
-    var jovo = allapot.foglalasok.filter(function (f) { return f.tavozas >= ma; });
-    var mult = allapot.foglalasok.filter(function (f) { return f.tavozas < ma; }).reverse();
+    var elo = allapot.foglalasok.filter(function (f) { return !f.lemondva_at; });
+    var jovo = elo.filter(function (f) { return f.tavozas >= ma; });
+    var mult = elo.filter(function (f) { return f.tavozas < ma; }).reverse();
+    var lemondott = allapot.foglalasok.filter(function (f) { return f.lemondva_at; });
+    var varElolegre = jovo.filter(function (f) { return f.osszesen != null && !f.eloleg_megerkezett; }).length;
     return [
-      h('div', { class: 'fejresz' }, h('h1', null, 'Foglalások')),
+      h('div', { class: 'fejresz' }, h('h1', null, 'Foglalások'),
+        h('p', { class: 'halk' }, varElolegre ? varElolegre + ' foglalásnál várjuk az előleget' : 'Minden előleg megérkezett')),
       h('details', { class: 'panel' }, h('summary', null, 'Új foglalás felvétele'),
         h('div', { class: 'belso' }, h('p', { class: 'halk kicsi' }, 'Telefonos, szallas.hu-s vagy Booking-os vendég. A napok a weboldalon azonnal foglaltnak látszanak.'), foglalasUrlap(null))),
       jovo.length ? h('ul', { class: 'lista' }, jovo.map(function (f) { return foglalasKartya(f, f.id === nyitottId); }))
         : h('p', { class: 'ures' }, 'Nincs közelgő foglalás.'),
       mult.length ? h('section', { class: 'szakasz' }, h('h2', null, 'Az elmúlt 60 nap'),
         h('ul', { class: 'lista ket' }, mult.map(function (f) { return foglalasKartya(f, f.id === nyitottId); }))) : null,
+      lemondott.length ? h('section', { class: 'szakasz' }, h('h2', null, 'Lemondott foglalások'),
+        h('ul', { class: 'lista ket' }, lemondott.map(function (f) { return foglalasKartya(f, f.id === nyitottId); }))) : null,
     ];
   }
 
@@ -376,6 +427,74 @@
             l.ok ? h('p', { class: 'halk' }, l.ok) : null,
             h('div', { class: 'gombsor' }, torol));
         })) : h('p', { class: 'halk' }, 'Nincs lezárt nap.')),
+    ];
+  }
+
+  var LETSZAM_MAX = 8;
+
+  function nezetArak() {
+    var b = allapot.beallitasok;
+    var sorok = [];
+    for (var i = 0; i < LETSZAM_MAX; i++) {
+      sorok.push(h('tr', null, h('th', { scope: 'row' }, (i + 1) + ' fő'),
+        h('td', null, h('input', { type: 'number', name: 'hk' + i, min: 0, step: 500, inputmode: 'numeric', 'aria-label': (i + 1) + ' fő, hétköznap', placeholder: 'nincs ár', value: b.arHetkoznap[i] == null ? '' : b.arHetkoznap[i] })),
+        h('td', null, h('input', { type: 'number', name: 'hv' + i, min: 0, step: 500, inputmode: 'numeric', 'aria-label': (i + 1) + ' fő, hétvége', placeholder: 'nincs ár', value: b.arHetvege[i] == null ? '' : b.arHetvege[i] }))));
+    }
+    var urlap = h('form', { class: 'urlap' },
+      h('section', null, h('h2', null, 'A ház ára éjszakánként'),
+        h('p', { class: 'halk kicsi' }, 'Hétköznap: vasárnap, hétfő, kedd, szerda és csütörtök éjszakája. Hétvége: péntek és szombat éjszakája. Üresen hagyott létszámra nem lehet foglalni.'),
+        h('div', { class: 'artabla-doboz' }, h('table', { class: 'artabla' },
+          h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Létszám'), h('th', { scope: 'col' }, 'Hétköznap (Ft)'), h('th', { scope: 'col' }, 'Hétvége (Ft)'))),
+          h('tbody', null, sorok))),
+        h('p', { class: 'mezo-hiba', id: 'artabla-hiba', role: 'alert', hidden: true }),
+        mezo('Legnagyobb létszám', { type: 'number', name: 'maxVendeg', min: 1, max: LETSZAM_MAX, required: true, inputmode: 'numeric', value: b.maxVendeg }, 'felnőttek és gyerekek együtt; minden létszámig kell hétköznapi és hétvégi ár')),
+      h('section', { class: 'szakasz' }, h('h2', null, 'Gyerekek'),
+        h('div', { class: 'ket-oszlop' },
+          mezo('Ingyenes eddig a korig', { type: 'number', name: 'gyerekIngyenesKor', min: 0, max: 11, required: true, inputmode: 'numeric', value: b.gyerekIngyenesKor }, 'év, bezárólag'),
+          mezo('Gyerekár eddig a korig', { type: 'number', name: 'gyerekFelarKor', min: 0, max: 17, required: true, inputmode: 'numeric', value: b.gyerekFelarKor }, 'év, bezárólag; idősebb gyerek felnőttnek számít')),
+        h('div', { class: 'ket-oszlop' },
+          mezo('Gyerek díja (Ft)', { type: 'number', name: 'gyerekDij', min: 0, step: 500, required: true, inputmode: 'numeric', value: b.gyerekDij }),
+          valaszto('A díj egysége', 'gyerekEgyseg', b.gyerekEgyseg, [['ej', 'éjszakánként'], ['tartozkodas', 'tartózkodásonként (egyszer)']])),
+        h('label', { class: 'jelolo' }, h('input', { type: 'checkbox', name: 'gyerekFonek', checked: !!b.gyerekFonek }), 'A gyerekáras gyerek a fős árba is beleszámít')),
+      h('section', { class: 'szakasz' }, h('h2', null, 'Előleg és fizetés'),
+        mezo('Előleg (%)', { type: 'number', name: 'elolegSzazalek', min: 1, max: 100, required: true, inputmode: 'numeric', value: b.elolegSzazalek }, 'a foglalást követő első munkanap végéig, a maradék érkezéskor'),
+        h('div', { class: 'ket-oszlop' },
+          mezo('Kedvezményezett neve', { name: 'kedvezmenyezett', maxlength: 100, value: b.kedvezmenyezett || '', autocomplete: 'off' }, 'az átutaláshoz'),
+          mezo('Bankszámlaszám', { name: 'bankszamla', maxlength: 40, value: b.bankszamla || '', autocomplete: 'off', inputmode: 'numeric' }, 'ha üres, a levél azt írja: a fizetés részleteiről külön tájékoztatunk'))),
+      h('section', { class: 'szakasz' }, h('h2', null, 'Lemondási feltételek'),
+        mezo('A vendég visszaigazoló levelébe kerül', { tag: 'textarea', name: 'lemondasiFeltetelek', required: true, maxlength: 2000, rows: 6, value: b.lemondasiFeltetelek || '' })),
+      h('div', { class: 'gombsor' }, h('button', { type: 'submit' }, 'Árak mentése')));
+    urlap.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var gomb = urlap.querySelector('button[type=submit]');
+      gomb.disabled = true;
+      var d = urlapAdat(urlap);
+      var tablaHiba = urlap.querySelector('#artabla-hiba');
+      tablaHiba.hidden = true;
+      var hk = [];
+      var hv = [];
+      for (var i = 0; i < LETSZAM_MAX; i++) {
+        hk.push(d['hk' + i] === '' ? null : Number(d['hk' + i]));
+        hv.push(d['hv' + i] === '' ? null : Number(d['hv' + i]));
+        delete d['hk' + i];
+        delete d['hv' + i];
+      }
+      d.arHetkoznap = hk;
+      d.arHetvege = hv;
+      hivas('PUT', 'beallitasok', d).then(function () { uzen('Az árakat mentettük, a weboldalon azonnal érvényesek.'); return betolt(); })
+        .catch(function (e) {
+          gomb.disabled = false;
+          if (e.mezo === 'arHetkoznap' || e.mezo === 'arHetvege') {
+            tablaHiba.textContent = e.message;
+            tablaHiba.hidden = false;
+            tablaHiba.scrollIntoView({ block: 'center' });
+          } else urlapHiba(urlap, e);
+        });
+    });
+    return [
+      h('div', { class: 'fejresz' }, h('h1', null, 'Árak és feltételek'),
+        h('p', { class: 'halk kicsi' }, 'A weboldal ezekkel az árakkal számol, a foglalás azonnal végleges.')),
+      urlap,
     ];
   }
 
@@ -451,15 +570,15 @@
   // ------------------------------------------------------------ útválasztás
 
   function utvonal() {
-    var r = (location.hash || '#keresek').slice(1).split('/');
-    return { nezet: r[0] || 'keresek', id: r[1] || null };
+    var r = (location.hash || '#foglalasok').slice(1).split('/');
+    return { nezet: r[0] || 'foglalasok', id: r[1] || null };
   }
 
   function rajzol() {
     if (!allapot) return;
     var u = utvonal();
-    var nezetek = { keresek: nezetKeresek, keres: nezetKeresek, naptar: nezetNaptar, foglalasok: nezetFoglalasok, foglalas: nezetFoglalasok, beallitasok: nezetBeallitasok };
-    var fn = nezetek[u.nezet] || nezetKeresek;
+    var nezetek = { keresek: nezetKeresek, keres: nezetKeresek, naptar: nezetNaptar, foglalasok: nezetFoglalasok, foglalas: nezetFoglalasok, arak: nezetArak, beallitasok: nezetBeallitasok };
+    var fn = nezetek[u.nezet] || nezetFoglalasok;
     // a <main> cseréje: az előző nézet eseménykezelői nem maradnak meg
     var regi = document.getElementById('tartalom');
     var uj = regi.cloneNode(false);

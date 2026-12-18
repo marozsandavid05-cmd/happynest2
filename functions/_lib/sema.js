@@ -6,6 +6,8 @@
 // foglalás vagy egy lezárás foglalhat (elsődleges kulcs), így két admin-művelet sem foglalhatja kétszer
 // ugyanazt az éjszakát. A foglalás és a hozzá tartozó éjszaka-sorok egy batch-ben (tranzakcióban) íródnak.
 
+import { ALAP_ARAZAS } from './arazas.js';
+
 export const SEMA = [
   `CREATE TABLE IF NOT EXISTS beallitasok (kulcs TEXT PRIMARY KEY, ertek TEXT NOT NULL, modositva INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS titkok (nev TEXT PRIMARY KEY, ertek TEXT NOT NULL)`,
@@ -43,20 +45,41 @@ const RESZLET_OSZLOPOK = [
 
 export const BOVITES = ['keresek', 'foglalasok'].flatMap((tabla) => RESZLET_OSZLOPOK.map((o) => `ALTER TABLE ${tabla} ADD COLUMN ${o}`));
 
+// Az azonnali, végleges foglalás (migrations/0003_azonnali_foglalas.sql, ugyanez a szöveg): a foglalás ára, előlege,
+// előleg-határideje és -állapota, az árszámítás részletei (JSON), az ÁSZF elfogadásának ideje és a lemondás.
+// A lemondott foglalás torolve_at-et is kap (a napok felszabadulnak), a lemondva_at különbözteti meg a törléstől.
+// A régi (kézi vagy kérésből lett) foglalásnál az ár és az előleg NULL.
+export const BOVITES_0003 = [
+  `ALTER TABLE foglalasok ADD COLUMN osszesen INTEGER`,
+  `ALTER TABLE foglalasok ADD COLUMN eloleg INTEGER`,
+  `ALTER TABLE foglalasok ADD COLUMN eloleg_hatarido TEXT`,
+  `ALTER TABLE foglalasok ADD COLUMN eloleg_megerkezett INTEGER`,
+  `ALTER TABLE foglalasok ADD COLUMN ar_reszletek TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE foglalasok ADD COLUMN aszf_elfogadva INTEGER`,
+  `ALTER TABLE foglalasok ADD COLUMN lemondva_at INTEGER`,
+  `ALTER TABLE foglalasok ADD COLUMN lemondas_oka TEXT NOT NULL DEFAULT ''`,
+];
+
+// Az ártábla és a foglalási szabályok alapértékei a beallitasok táblában (a meglévő értéket nem írja felül).
+const sqlSzoveg = (s) => `'${String(s).replace(/'/g, "''")}'`;
+export const ARAZAS_ALAP_SOROK = Object.entries(ALAP_ARAZAS).map(([k, v]) =>
+  `INSERT OR IGNORE INTO beallitasok (kulcs, ertek, modositva) VALUES (${sqlSzoveg(k)}, ${sqlSzoveg(JSON.stringify(v))}, 0)`);
+
 const ALTER_RE = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/;
 
 /**
- * A bővítés oszlopainak hozzáadása, ha hiányoznak. Az SQLite-ban nincs ADD COLUMN IF NOT EXISTS, ezért előbb
- * megnézzük a meglévő oszlopokat. Ha egy másik isolate közben hozzáadta ugyanazt, a „duplicate column” hibát elnyeljük.
+ * A bővítések (0002, 0003) oszlopainak hozzáadása, ha hiányoznak. Az SQLite-ban nincs ADD COLUMN IF NOT EXISTS, ezért
+ * előbb megnézzük a meglévő oszlopokat. Ha egy másik isolate közben hozzáadta ugyanazt, a „duplicate column” hibát elnyeljük.
  */
 export async function bovitesFuttat(db) {
-  const tablak = [...new Set(BOVITES.map((s) => ALTER_RE.exec(s)[1]))];
+  const osszes = [...BOVITES, ...BOVITES_0003];
+  const tablak = [...new Set(osszes.map((s) => ALTER_RE.exec(s)[1]))];
   const meglevo = new Map();
   for (const t of tablak) {
     const r = await db.prepare(`SELECT name FROM pragma_table_info(?)`).bind(t).all();
     meglevo.set(t, new Set((r.results || []).map((x) => x.name)));
   }
-  for (const s of BOVITES) {
+  for (const s of osszes) {
     const [, tabla, oszlop] = ALTER_RE.exec(s);
     if (meglevo.get(tabla).has(oszlop)) continue;
     try {
@@ -73,5 +96,6 @@ export async function sema(db) {
   if (kesz.has(db)) return;
   await db.batch(SEMA.map((s) => db.prepare(s)));
   await bovitesFuttat(db);
+  await db.batch(ARAZAS_ALAP_SOROK.map((s) => db.prepare(s)));
   kesz.add(db);
 }

@@ -20,6 +20,7 @@
 
 import { napHozzaad } from './datum.js';
 import { reszletek, reszletSorok } from './reszletek.js';
+import { ftSzoveg } from './arazas.js';
 
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
@@ -250,12 +251,18 @@ export async function kivantEsemeny(db, elemId, origin = '') {
   }
   const f = await db.prepare(`SELECT * FROM foglalasok WHERE id = ? AND torolve_at IS NULL`).bind(elemId).first();
   if (f) {
+    const arSorok = f.osszesen == null ? [] : [
+      `Ár: ${ftSzoveg(f.osszesen)}`,
+      `Előleg: ${ftSzoveg(f.eloleg)}${f.eloleg_hatarido ? `, határidő ${f.eloleg_hatarido}` : ''}`,
+      `Előleg állapota: ${f.eloleg_megerkezett ? 'megérkezett' : 'várjuk'}`,
+    ];
     return {
       id,
       summary: `Foglalás · ${egysor(f.nev)}`,
       ...idoszakEsemeny(f),
       description: [
         ...adatsorok(f),
+        ...arSorok,
         f.megjegyzes ? `Megjegyzés: ${f.megjegyzes}` : '',
         `Azonosító: ${f.id}`,
         adminLink(origin, `foglalas/${f.id}`) ? `Admin: ${adminLink(origin, `foglalas/${f.id}`)}` : '',

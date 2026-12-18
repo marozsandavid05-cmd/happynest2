@@ -125,3 +125,31 @@ test('az _routes.json minden belső utat a Functions alá küld, a statikus mapp
   for (const ut of ['/', '/foglaltsag.html', '/css/hn.css', '/js/hn.js', '/media/x.jpg', '/admin/admin.js']) assert.ok(!funkcio(ut), ut);
   assert.ok(funkcio('/api/naptar'));
 });
+
+test('a 0003-as migráció pontosan a kódbeli árazás-bővítés utasításait tartalmazza, az alapárakkal', async () => {
+  const { BOVITES_0003, ARAZAS_ALAP_SOROK } = await import('../functions/_lib/sema.js');
+  const sql = readFileSync(new URL('../migrations/0003_azonnali_foglalas.sql', import.meta.url), 'utf8')
+    .split('\n').filter((s) => !s.trim().startsWith('--')).join('\n');
+  const utasitasok = sql.split(';').map(norm).filter(Boolean);
+  assert.deepEqual(utasitasok, [...BOVITES_0003, ...ARAZAS_ALAP_SOROK].map(norm));
+  assert.ok(utasitasok.some((s) => s.includes(`'arHetkoznap', '[45000,45000,60000,70000,78000,85000,90000,null]'`)));
+});
+
+test('régi (0002-es) adatbázis: a sema() hozzáadja az árazás oszlopait és az alapárakat, a meglévő beállítást nem írja felül', async () => {
+  const { BOVITES_0003 } = await import('../functions/_lib/sema.js');
+  const db = d1Utanzat();
+  await db.batch(SEMA.map((s) => db.prepare(s)));
+  await db.batch(BOVITES.map((s) => db.prepare(s)));
+  await db.prepare(`INSERT INTO beallitasok (kulcs, ertek, modositva) VALUES ('elolegSzazalek', '30', 1)`).run();
+  await db.prepare(`INSERT INTO foglalasok (id, nev, erkezes, tavozas, forras, letrehozva, modositva)
+    VALUES ('REGI0003', 'David teszt', '2027-02-05', '2027-02-07', 'kezi', 1, 1)`).run();
+  await sema(db);
+  const o = await oszlopok(db, 'foglalasok');
+  for (const s of BOVITES_0003) assert.ok(o.includes(/ADD COLUMN (\w+)/.exec(s)[1]), s);
+  const f = await db.prepare(`SELECT * FROM foglalasok WHERE id = 'REGI0003'`).first();
+  assert.equal(f.osszesen, null);
+  assert.equal(f.lemondva_at, null);
+  assert.equal(f.ar_reszletek, '');
+  assert.equal(await db.prepare(`SELECT ertek FROM beallitasok WHERE kulcs = 'elolegSzazalek'`).first('ertek'), '30');
+  assert.equal(await db.prepare(`SELECT ertek FROM beallitasok WHERE kulcs = 'maxVendeg'`).first('ertek'), '7');
+});

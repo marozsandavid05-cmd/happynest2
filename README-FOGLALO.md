@@ -2,9 +2,11 @@
 
 A weboldal mellé egy kis foglalási rendszer került:
 
-- a vendég a foglaltsági naptárban látja a szabad napokat, és foglalási kérést küld;
-- a kérés Csillag Google Naptárába kerül („Foglalási kérés · név · fő”);
-- Csillag az adminban (`/admin/`) visszaigazolja vagy elutasítja.
+- a vendég a foglaltsági naptárban látja a szabad napokat és az árat, és **azonnal, véglegesen foglal** (`FOGLALAS_MOD=azonnali`, ez az alap);
+- a foglalás Csillag Google Naptárába kerül („Foglalás · név”, a leírásban az ár, az előleg és az előleg állapota), a vendég visszaigazoló levelet kap az árrészletezéssel, az előleggel és a lemondási feltételekkel;
+- Csillag az adminban (`/admin/`) jelöli, ha az előleg megérkezett, és ha kell, lemondja a foglalást (a napok felszabadulnak, a vendég levelet kap).
+
+A régi működés (foglalási kérés, amit Csillag igazol vissza) a `FOGLALAS_MOD=keres` beállítással visszakapcsolható, lásd 2.8.
 
 A rendszer a Cloudflare-en fut (Pages Functions + D1 adatbázis). Külön szerver nem kell.
 
@@ -49,11 +51,13 @@ Az adminban (**Beállítások**) van egy „A ti naptáratok a szallas.hu-nak”
 
 | Mikor | Esemény | Szín |
 |---|---|---|
-| Új kérés a weboldalról | Foglalási kérés · név · fő (a leírásban telefon, e-mail, gyerek, kutya, érkezés várható ideje, közlekedés, autók száma, gyerekek életkora, alkalom, számlázás, üzenet, admin-link) | sárga |
-| Visszaigazolás után | Foglalás · név (ugyanaz az esemény, átalakul) | zöld |
+| Új foglalás a weboldalról (azonnali mód) | Foglalás · név (a leírásban telefon, e-mail, gyerek, kutya, érkezés várható ideje, közlekedés, autók száma, gyerekek életkora, alkalom, számlázás, ár, előleg és határideje, előleg állapota, admin-link) | zöld |
+| Előleg megérkezett (admin) | ugyanaz az esemény, a leírásban „Előleg állapota: megérkezett” | zöld |
+| Új kérés a weboldalról (csak kérés-módban) | Foglalási kérés · név · fő | sárga |
+| Visszaigazolás után (kérés-mód) | Foglalás · név (ugyanaz az esemény, átalakul) | zöld |
 | Kézi foglalás az adminban | Foglalás · név | zöld |
 | Lezárt nap | Lezárva · ok (egész napos) | szürke |
-| Elutasítás, törlés | az esemény eltűnik | |
+| Lemondás, elutasítás, törlés | az esemény eltűnik | |
 
 Az esemény az érkezés napján 14:00-kor kezdődik, és a távozás napján 10:00-kor ér véget (Budapest idő).
 
@@ -101,6 +105,45 @@ npx wrangler d1 migrations list happynest-foglalo --remote      (nincs várakoz�
 ```
 
 **A weboldal űrlapja és a backend együtt menjen ki.** Az új backend a régi űrlap kérését (érkezési idő és közlekedés nélkül) 400-zal elutasítja, a régi backend pedig az új mezőket nem menti el.
+
+### 2.1.2 Frissítés: azonnali foglalás árlistával (`0003_azonnali_foglalas.sql`)
+
+A migráció a `foglalasok` táblát 8 oszloppal bővíti (`osszesen`, `eloleg`, `eloleg_hatarido`, `eloleg_megerkezett`, `ar_reszletek`, `aszf_elfogadva`, `lemondva_at`, `lemondas_oka`), és a `beallitasok` táblába beírja az ártábla alapértékeit (`INSERT OR IGNORE`, a meglévő értéket nem írja felül). A régi foglalások megmaradnak, az áruk és az előlegük üres.
+
+Az alapértékek (az ügyfél árlistája, 2026-12-17):
+
+| Létszám | Hétköznap (vasárnap-csütörtök éjszakája) | Hétvége (péntek és szombat éjszakája) |
+|---|---|---|
+| 1-2 fő | 45 000 Ft | 50 000 Ft |
+| 3 fő | 60 000 Ft | 65 000 Ft |
+| 4 fő | 70 000 Ft | 75 000 Ft |
+| 5 fő | 78 000 Ft | 84 000 Ft |
+| 6 fő | 85 000 Ft | 90 000 Ft |
+| 7 fő | 90 000 Ft | 95 000 Ft |
+
+- Legnagyobb létszám: 7 fő (a 8. főre nincs ár; az adminban engedhető, ha kap árat).
+- Gyerek: 0-4 év ingyenes, 5-11 év 8 000 Ft éjszakánként, a fős árba nem számít bele; 12 évtől felnőttként számít. Az egység (éjszakánként vagy tartózkodásonként) és az, hogy a gyerek beleszámít-e a fős árba, az adminban állítható, mert az ügyféltől még nyitott.
+- Előleg 50%, határidő a foglalást követő első munkanap (szombat, vasárnap kimarad), de legkésőbb az érkezés napja. Automatikus felszabadítás nincs.
+- Lemondási feltételek: szerkeszthető szöveg az adminban (a 14 napon belüli szabály az ügyféltől még nyitott, ezért nincs benne).
+- Bankszámlaszám és kedvezményezett: üres. Amíg üres, a vendég levele azt írja, hogy a fizetés részleteiről külön tájékoztatunk.
+
+Mind az admin **Árak** oldalán szerkeszthető, és azonnal érvényes. A weboldal a `GET /api/arlista` végpontból olvassa az árlistát.
+
+**Sorrend: ELŐBB a migráció, UTÁNA a kód kirakása** (a régi kód az új oszlopokkal és sorokkal is hibátlanul fut):
+
+```
+npx wrangler d1 migrations list happynest-foglalo --remote      (a 0003 a várakozók között)
+npx wrangler d1 migrations apply happynest-foglalo --remote
+npx wrangler d1 execute happynest-foglalo --remote --command "SELECT kulcs, ertek FROM beallitasok"   (az ártábla sorai)
+```
+
+Ha a kód előbb ment ki, az első kérés már hozzáadta az oszlopokat és az alapárakat (a `sema()` pótolja), és a migráció `duplicate column name: osszesen` hibával áll meg. Ilyenkor:
+
+```
+npx wrangler d1 execute happynest-foglalo --remote --command "INSERT INTO d1_migrations (name) VALUES ('0003_azonnali_foglalas.sql')"
+```
+
+**A weboldal foglalási oldala (Aurora: `foglaltsag.html`, `js/naptar.js`, `js/foglalas-ar.js`, `aszf.html`) és a backend együtt menjen ki.** Az új backend azonnali módban `aszf: true` nélkül 400-at ad, és a `/aszf` oldalra a vendég levele hivatkozik.
 
 ### 2.2 Google service account (a naptárhoz)
 
@@ -172,11 +215,9 @@ cd ../..
 
 A `workers/ical-cron/wrangler.toml` `FOGLALO_URL` értéke a Pages-cím. Saját domain után át kell írni, és újra kell telepíteni.
 
-### 2.7 Levélküldés (nem kötelező, alapból KI)
+### 2.7 Levélküldés
 
-Alapból a rendszer nem küld levelet: a levelek csak az adatbázis `outbox` táblájába kerülnek. A vendég az oldalon kap visszajelzést, Csillag a Google Naptárban látja a kérést.
-
-Ha később levél is kell (a vendégnek visszaigazolás, Csillagnak értesítés), Brevo vagy Resend kapcsolható be. Ehhez kell egy ellenőrzött feladó-domain. A beállítás:
+Levélküldő nélkül a levelek csak az adatbázis `outbox` táblájába kerülnek. Azonnali módban a vendég visszaigazoló levele (ár, előleg, fizetés, lemondási feltételek) fontos, ezért a levélküldőnek bekapcsolva kell lennie. A beállítás:
 
 ```
 MAIL_PROVIDER = brevo  (vagy resend)
@@ -186,6 +227,19 @@ MAIL_REPLY_TO = happynest.vendeghaz@gmail.com
 ```
 
 Bekapcsolás után az ütemező a még ki nem küldött leveleket is kiküldené. Előtte ezért az adminban (vagy a D1-ben) érdemes megnézni az outboxot.
+
+### 2.8 Mód-kapcsoló: azonnali foglalás vagy foglalási kérés
+
+`FOGLALAS_MOD` (Pages-változó vagy secret):
+
+- `azonnali` vagy üres (alap): a foglalás azonnal végleges, a napok foglaltak, az árat a szerver számolja (a kliens által küldött árat soha nem fogadja el), a vendég „Foglalásod visszaigazolva” levelet kap, Csillag „Új foglalás” levelet.
+- `keres`: a régi működés. A `POST /api/foglalas` és a `POST /api/foglalas-keres` foglalási kérést ment, a napok szabadok maradnak, amíg Csillag vissza nem igazolja.
+
+```
+npx wrangler pages secret put FOGLALAS_MOD --project-name happynest      (keres, ha vissza kell állni)
+```
+
+A váltás után a weboldal `GET /api/naptar` válaszában a `foglalasMod` mező mutatja az aktuális módot.
 
 ---
 
@@ -210,9 +264,12 @@ CRON_SECRET=<véletlen>
 ## 4. Végpontok röviden
 
 - `GET /api/naptar?tol&ig`: nyilvános foglaltság, legfeljebb 400 nap. Állapotok: `szabad`, `foglalt`, `erkezes`, `tavozas`, `csere`, `mult`. Csak a visszaigazolt foglalás, a lezárt nap és az importált foglalás számít, a függő kérés nem.
-- `POST /api/foglalas-keres`: foglalási kérés. Óránként IP-nként legfeljebb 5 érvényes kérés fogadható el; a `weboldal` mező honeypot. Kötelező: `erkezesIdo` (`HH:MM`, 14:00 és 23:30 között, fél óránként), `kozlekedes` (`auto`, `tomegkozlekedes`, `egyeb`), autóval `autok` (1-4), gyerekkel `gyerekEletkor` (legfeljebb 100 karakter), kutyával `kutyaInfo` (legfeljebb 200 karakter). Nem kötelező: `alkalom` (100), `szamlazasNev`, `szamlazasCim` (200-200). Hibánál `400 { hiba, mezo }`.
+- `GET /api/arlista`: a nyilvános árlista (5 perces gyorsítótár): `{ hetkoznap: { "1": 45000, …, "7": 90000 }, hetvege: {…}, gyerek: { ingyenesIg, felarIg, felar, egyseg: 'ej'|'tartozkodas', fonekSzamit }, elolegSzazalek, maxVendeg, kutyaFelar }`.
+- `POST /api/ar` `{ erkezes, tavozas, felnott, gyerekek: [életkor, …] }`: a várható ár. Válasz: `{ ejszakak: [{ datum, tipus: 'hetkoznap'|'hetvege', ar }], gyerekFelar, osszesen, eloleg, maradek, elolegSzazalek, elolegHatarido, ervenyes, hiba?, mezo? }`. Ha az időszak nem foglalható (múlt, minimum éjszaka, foglalt nap), az ár látszik, de `ervenyes: false`.
+- `POST /api/foglalas`: foglalás (a `FOGLALAS_MOD` szerint azonnali vagy kérés). Mezők: `nev`, `email`, `telefon`, `erkezes`, `tavozas`, `felnott`, `gyerekek` (életkorok tömbje, 0-17), `kutya`, `uzenet`, `adatkezeles: true`, azonnali módban `aszf: true`, továbbá `erkezesIdo` (`HH:MM`, 14:00 és 23:30 között, fél óránként), `kozlekedes` (`auto`, `tomegkozlekedes`, `egyeb`), autóval `autok` (1-4), kutyával `kutyaInfo` (legfeljebb 200 karakter), nem kötelező `alkalom` (100), `szamlazasNev`, `szamlazasCim` (200-200); a `weboldal` mező honeypot. Válasz: `201 { azonosito, osszesen, eloleg, elolegHatarido (ÉÉÉÉ-HH-NN), uzenet }`. Hiba: `400 { hiba, mezo }`, foglalt időszakra `409 { hiba, mezo: 'erkezes' }`, idegen originről 403, óránként IP-nként 5 sikeres foglalás felett 429. A régi `gyerek` darabszám és `gyerekEletkor` szöveg is elfogadott, ha a szövegben pontosan annyi életkor van.
+- `POST /api/foglalas-keres`: a régi végpont, ugyanaz, mint a `POST /api/foglalas`.
 - `GET /api/naptar.ics?kulcs=…`: iCal-export a szallas.hu-nak és a Bookingnak, személyes adat nélkül.
-- `/api/admin/*`: admin, Access mögött.
+- `/api/admin/*`: admin, Access mögött. Az azonnali foglaláshoz: `POST foglalas/:id/eloleg { megerkezett: true|false }`, `POST foglalas/:id/lemond { indok? }` (a napok felszabadulnak, a vendég levelet kap), `PUT beallitasok` az ártáblával.
 - `POST /api/cron/orankent`: az ütemező hívja, `X-Cron-Kulcs` fejléccel.
 
 A kettős foglalást az adatbázis zárja ki: az `ejszakak` táblában minden éjszaka elsődleges kulcs.

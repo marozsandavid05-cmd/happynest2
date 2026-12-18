@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { globalThis.fetch = eredetiFetch; });
 
 async function kornyezet(extra = {}) {
-  const env = { DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', ...extra };
+  const env = { DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', ...extra };
   await sema(env.DB);
   return env;
 }

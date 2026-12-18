@@ -1,6 +1,7 @@
 # HappyNest Vendégház · Cloudflare Pages (statikus oldal + Functions + D1).
 # A változók titokként mennek a Pages projektre (npx wrangler pages secret put <NÉV> --project-name happynest),
 # ezért itt nincs [vars] blokk: egy üres [vars] a felületen megadott értékeket is felülírná.
+# FOGLALAS_MOD: azonnali (alap, üresen is) = végleges foglalás árlistával; keres = a régi foglalási kérés (README-FOGLALO.md 2.8).
 # Telepítés mindig a projekt gyökeréből (a wrangler a munkakönyvtár functions/ mappáját tölti fel).
 name = "happynest"
 pages_build_output_dir = "."
