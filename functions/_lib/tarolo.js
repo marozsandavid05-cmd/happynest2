@@ -42,6 +42,22 @@ export const beallitasIr = (db, kulcs, ertek, most = Date.now()) => db.prepare(
   `INSERT INTO beallitasok (kulcs, ertek, modositva) VALUES (?, ?, ?) ON CONFLICT(kulcs) DO UPDATE SET ertek = excluded.ertek, modositva = excluded.modositva`,
 ).bind(kulcs, JSON.stringify(ertek), most);
 
+// ---------------------------------------------------------------- kiemelt időszakok
+
+const kiemeltSorbol = (r) => {
+  let ar = [];
+  try { ar = JSON.parse(r.ar); } catch { /* hibás sor: üres ár, az árszámítás ott hibát ad, nem kitalált árat */ }
+  return { id: r.id, nev: r.nev, tol: r.tol, ig: r.ig, ar: Array.isArray(ar) ? ar : [], minEj: r.min_ej ?? null };
+};
+
+/** A nem törölt kiemelt időszakok a dátum szerint; `igTol` megadásakor csak azok, amelyek utolsó éjszakája nem korábbi. */
+export async function kiemeltLista(db, { igTol } = {}) {
+  const { results } = igTol
+    ? await db.prepare(`SELECT * FROM kiemelt_idoszakok WHERE torolve_at IS NULL AND ig >= ? ORDER BY tol`).bind(igTol).all()
+    : await db.prepare(`SELECT * FROM kiemelt_idoszakok WHERE torolve_at IS NULL ORDER BY tol`).all();
+  return (results || []).map(kiemeltSorbol);
+}
+
 /** A naptár utolsó változásának jelzése (a nyilvános naptár `frissitve` mezője). */
 export const valtozott = (db, most = Date.now()) => beallitasIr(db, 'naptarValtozott', new Date(most).toISOString(), most);
 

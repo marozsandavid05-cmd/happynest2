@@ -14,9 +14,9 @@ import { json, jsonOlvas, sajatOriginrol, HttpError, mezoHiba } from './http.js'
 import { sema } from './sema.js';
 import { budapestiMa } from './datum.js';
 import { kerestEllenoriz } from './keres-ellenorzes.js';
-import { arSzamol, gyerekekEllenoriz, elolegHatarido } from './arazas.js';
+import { arSzamol, gyerekekEllenoriz, elolegHatarido, szabalyEllenoriz } from './arazas.js';
 import {
-  beallitasok, utkozesVizsgal, ujAzonosito, ipLenyomat, korlatLep, korlatTakarit, ejszakaFoglal, batchUtkozessel, valtozott,
+  beallitasok, kiemeltLista, utkozesVizsgal, ujAzonosito, ipLenyomat, korlatLep, korlatTakarit, ejszakaFoglal, batchUtkozessel, valtozott,
 } from './tarolo.js';
 import { levelSorok, hatterKuldes } from './mailer.js';
 import { tulajUjKeres, vendegKeresMegerkezett, tulajUjFoglalas, vendegFoglalasRogzitve } from './levelek.js';
@@ -70,11 +70,13 @@ export async function foglalasFogad(context) {
   await sema(db);
   const most = Date.now();
   const ma = budapestiMa(most);
-  const b = await beallitasok(db);
+  const [b, kiemelt] = await Promise.all([beallitasok(db), kiemeltLista(db, { igTol: ma })]);
   // új űrlap: gyerekek tömb; régi űrlap: gyerek darabszám és gyerekEletkor szöveg (ezt változatlanul mentjük)
   const ujForma = adat.gyerekek !== undefined && adat.gyerekek !== null;
   const kor = ujForma ? gyerekekEllenoriz(adat.gyerekek) : null;
   const k = kerestEllenoriz(ujForma ? { ...adat, gyerek: kor.length, gyerekEletkor: eletkorSzoveg(kor) } : adat, { ma, minEj: b.minEj });
+  // a kiemelt időszak legkevesebb éjszakája és a hétvégi pár (az admin kézi foglalására nem vonatkozik)
+  szabalyEllenoriz(k, b, kiemelt);
   const origin = env.PUBLIC_ORIGIN || new URL(request.url).origin;
 
   if (mod === 'keres') {
@@ -100,7 +102,7 @@ export async function foglalasFogad(context) {
   }
 
   // azonnali foglalás: az árat mindig a szerver számolja (a régi űrlapnál az életkor-szövegből)
-  const ar = arSzamol({ erkezes: k.erkezes, tavozas: k.tavozas, felnott: k.felnott, gyerekek: kor ?? gyerekekBeolvas(adat) }, b);
+  const ar = arSzamol({ erkezes: k.erkezes, tavozas: k.tavozas, felnott: k.felnott, gyerekek: kor ?? gyerekekBeolvas(adat) }, b, kiemelt);
   if (adat.aszf !== true) throw mezoHiba('aszf', 'A foglaláshoz fogadd el az Általános Szerződési Feltételeket és a lemondási feltételeket.');
   await utkozesVizsgal(db, k.erkezes, k.tavozas, { uzenet: UTKOZES_UZENET });
   await korlatEllenoriz(db, request, most);

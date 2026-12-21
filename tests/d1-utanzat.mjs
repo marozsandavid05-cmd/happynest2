@@ -1,6 +1,7 @@
 // A Cloudflare D1 felületének memóriabeli utánzata a node:sqlite fölött, a tesztekhez.
 // Csak azt valósítja meg, amit a kód használ: prepare().bind().first()/all()/run(), batch(), exec().
 import { DatabaseSync } from 'node:sqlite';
+import { SEMA } from '../functions/_lib/sema.js';
 
 class Utasitas {
   constructor(db, sql, ertekek = []) {
@@ -60,4 +61,16 @@ export function d1Utanzat() {
       return { count: 1 };
     },
   };
+}
+
+/**
+ * A mai naptól számolt dátumú tesztek (vegpontok, gnaptar, import-cron-level) a hét bármely napjára eshetnek, ezért a
+ * hétvégi szabályt (a péntek és a szombat éjszaka csak együtt foglalható) bennük kikapcsoljuk: az admin által
+ * kikapcsolt állapotot írjuk be előre (modositva = 1, a sema() alapértéke nem írja felül). A szabályt a
+ * tests/kiemelt.test.mjs rögzített dátumokkal vizsgálja.
+ */
+export function hetvegiSzabalyNelkul(d1) {
+  d1._db.exec(SEMA.find((s) => s.includes('TABLE IF NOT EXISTS beallitasok')));
+  d1._db.exec(`INSERT OR REPLACE INTO beallitasok (kulcs, ertek, modositva) VALUES ('hetvegeEgyutt', 'false', 1)`);
+  return d1;
 }

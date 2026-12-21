@@ -76,7 +76,7 @@ const ALAP_0003 = {
   kedvezmenyezett: '',
 };
 export const ARAZAS_SOROK_0003 = alapSorok(Object.fromEntries(
-  Object.keys(ALAP_ARAZAS).filter((k) => k !== 'bank').map((k) => [k, k in ALAP_0003 ? ALAP_0003[k] : ALAP_ARAZAS[k]])));
+  Object.keys(ALAP_ARAZAS).filter((k) => !['bank', 'hetvegeEgyutt'].includes(k)).map((k) => [k, k in ALAP_0003 ? ALAP_0003[k] : ALAP_ARAZAS[k]])));
 
 // Az ügyfél 2026-12-18-i válaszai (migrations/0004_ugyfel_alapertekek.sql, ugyanez a szöveg): a lemondási feltételek a
 // 14 napon belüli szabállyal, és az átutalás adatai. Csak azt az értéket írja át, ami még a 0003-as alapérték, és amit
@@ -110,6 +110,16 @@ export const FRISSITES_0005 = [
   `UPDATE foglalasok SET vegleges_level_at = eloleg_megerkezett WHERE eloleg_megerkezett IS NOT NULL AND vegleges_level_at IS NULL`,
 ];
 
+// Kiemelt időszakok (ünnepek, szünetek) saját árral, és a hétvégi szabály kapcsolója (migrations/0006_kiemelt_idoszakok.sql,
+// ugyanez a szöveg). A tol és az ig az időszak első és utolsó éjszakája (mindkettő benne van). Az ar JSON-tömb 1-8 főre
+// (index = létszám - 1, null: nincs ár), ugyanolyan formában, mint az arHetkoznap. A min_ej NULL, ha nincs legkevesebb
+// éjszaka. A törlés puha (torolve_at). Az átfedést az admin végpont tiltja.
+export const SEMA_0006 = [
+  `CREATE TABLE IF NOT EXISTS kiemelt_idoszakok (id TEXT PRIMARY KEY, nev TEXT NOT NULL, tol TEXT NOT NULL, ig TEXT NOT NULL, ar TEXT NOT NULL, min_ej INTEGER CHECK (min_ej IS NULL OR min_ej BETWEEN 1 AND 30), letrehozva INTEGER NOT NULL, modositva INTEGER NOT NULL, torolve_at INTEGER, CHECK (tol <= ig))`,
+  `CREATE INDEX IF NOT EXISTS kiemelt_idoszakok_idoszak ON kiemelt_idoszakok (torolve_at, ig, tol)`,
+  ...alapSorok({ hetvegeEgyutt: true }),
+];
+
 const ALTER_RE = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/;
 
 /**
@@ -139,7 +149,7 @@ const kesz = new WeakSet();
 
 export async function sema(db) {
   if (kesz.has(db)) return;
-  await db.batch(SEMA.map((s) => db.prepare(s)));
+  await db.batch([...SEMA, ...SEMA_0006].map((s) => db.prepare(s)));
   await bovitesFuttat(db);
   await db.batch([...ARAZAS_ALAP_SOROK, ...FRISSITES_0004, ...FRISSITES_0005].map((s) => db.prepare(s)));
   kesz.add(db);

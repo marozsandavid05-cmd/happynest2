@@ -188,8 +188,8 @@ test('emlékeztető: a határidő napján 9:00 után egyszer megy ki, tartalomma
 test('emlékeztető: jelölt előlegnél, lemondott vagy törölt foglalásnál nem megy ki', async () => {
   const env = kornyezet();
   const jelolt = await hataridosFoglalas(env);
-  const lemondott = await hataridosFoglalas(env, { erkezes: csut(7), tavozas: csut(9) });
-  const torolt = await hataridosFoglalas(env, { erkezes: csut(14), tavozas: csut(16) });
+  const lemondott = await hataridosFoglalas(env, { erkezes: csut(7), tavozas: csut(10) });
+  const torolt = await hataridosFoglalas(env, { erkezes: csut(14), tavozas: csut(17) });
   assert.equal((await elolegJelol(env, jelolt.id, true)).status, 200);
   assert.equal((await adminHiv(env, 'POST', `/api/admin/foglalas/${lemondott.id}/lemond`, {})).status, 200);
   await env.DB.prepare('UPDATE foglalasok SET torolve_at = 1 WHERE id = ?').bind(torolt.id).run();

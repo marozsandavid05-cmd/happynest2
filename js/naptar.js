@@ -174,6 +174,25 @@
     if (uj !== elo) { elo = uj; jelol(); }
   }
 
+  /* ---------- foglalási szabályok az árlistából: a hétvégi pár és a kiemelt időszak legkevesebb éjszakája ---------- */
+  var al = null;
+  if (w.hnAr && w.hnAr.arlista) w.hnAr.arlista.then(function (a) { al = a; });
+  var HETVEGE = 'Hétvégén a péntek és a szombat éjszaka csak együtt foglalható.';
+  function erkezesSzabaly(s) {
+    if (al && al.hetvegeEgyutt && hetnap(s) === 5) return HETVEGE + ' Szombaton nem kezdődhet a foglalás, válassz pénteki vagy korábbi érkezést.';
+    return null;
+  }
+  function tavozasSzabaly(e, t) {
+    if (!al) return null;
+    if (al.hetvegeEgyutt && hetnap(t) === 5) return HETVEGE + ' Válassz vasárnapi vagy későbbi távozást.';
+    var ej = kulonb(e, t);
+    for (var i = 0; i < al.kiemelt.length; i++) {
+      var k = al.kiemelt[i];
+      if (k.minEj && ej < k.minEj && k.tol < t && k.ig >= e) return 'Ebben az időszakban (' + k.nev + ') legalább ' + k.minEj + ' éjszakára lehet foglalni. Válassz későbbi távozást.';
+    }
+    return null;
+  }
+
   /* ---------- kijelölés ---------- */
   function okSzoveg(s) {
     var a = allapot(s);
@@ -187,6 +206,8 @@
     if (!a || a === 'mult') { uzen(okSzoveg(s)); return; }
     if (!erk || tav || s <= erk) {
       if (!erkezhet(s)) { uzen(okSzoveg(s)); return; }
+      var szE = erkezesSzabaly(s);
+      if (szE) { uzen(szE); return; }
       erk = s; tav = null; elo = null;
       uzen('Érkezés: ' + rovid(s) + ' Most válaszd ki a távozás napját.');
     } else {
@@ -194,6 +215,8 @@
       if (u) { uzen('Ez az időszak nem választható: ' + rovid(u) + ' éjszakája foglalt. Válassz korábbi távozást, vagy másik érkezést.'); return; }
       var ej = kulonb(erk, s);
       if (ej < minEj()) { uzen('Legalább ' + minEj() + ' éjszakára foglalhatsz. Válassz későbbi távozást.'); return; }
+      var szT = tavozasSzabaly(erk, s);
+      if (szT) { uzen(szT); return; }
       tav = s; elo = null;
       uzen('Kiválasztva: ' + rovid(erk) + ' és ' + rovid(tav) + ' között, ' + ej + ' éjszaka.');
     }
@@ -383,10 +406,11 @@
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var TIPUS = { hetkoznap: 'hétközi ár', hetvege: 'hétvégi ár' };
+  function tipusNev(e) { return e.tipus === 'kiemelt' ? e.idoszak : TIPUS[e.tipus]; }
   function arHTML(a) {
     var ft = w.hnAr.ft, ej = a.ejszakak;
     var lista = '<ol class="fu-ejek">' + ej.map(function (e) {
-      return '<li><span>' + rovid(e.datum) + ', ' + NAPT[hetnap(e.datum)] + '</span><i class="fu-tip fu-tip-' + e.tipus + '">' + TIPUS[e.tipus] + '</i><b>' + ft(e.ar) + '</b></li>';
+      return '<li><span>' + rovid(e.datum) + ', ' + NAPT[hetnap(e.datum)] + '</span><i class="fu-tip fu-tip-' + e.tipus + '">' + esc(tipusNev(e)) + '</i><b>' + ft(e.ar) + '</b></li>';
     }).join('') + '</ol>';
     var h = ej.length > 7
       ? '<details class="fu-bontas"><summary>' + ej.length + ' éjszaka, éjszakánként</summary>' + lista + '</details>'

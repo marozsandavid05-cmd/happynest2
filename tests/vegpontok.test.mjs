@@ -2,7 +2,7 @@
 // Levél nem megy ki: az alapértelmezett outbox-módban a levelek csak az outbox táblába kerülnek.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { d1Utanzat } from './d1-utanzat.mjs';
+import { d1Utanzat, hetvegiSzabalyNelkul } from './d1-utanzat.mjs';
 import { onRequest as naptar } from '../functions/api/naptar.js';
 import { onRequest as naptarIcs } from '../functions/api/naptar.ics.js';
 import { onRequest as foglalasKeres } from '../functions/api/foglalas-keres.js';
@@ -17,7 +17,7 @@ const nap = (n) => napHozzaad(MA, n);
 
 function kornyezet(extra = {}) {
   // a kérés-mód (FOGLALAS_MOD=keres) folyamata; az azonnali foglalás tesztjei: azonnali.test.mjs
-  return { DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', ...extra };
+  return { DB: hetvegiSzabalyNelkul(d1Utanzat()), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', ...extra };
 }
 
 function ctx(env, { method = 'GET', ut, body, fejlec = {}, params = {} }) {

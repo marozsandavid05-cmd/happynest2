@@ -2,12 +2,18 @@
 //
 //   Hétköznap   vasárnap, hétfő, kedd, szerda és csütörtök éjszakája
 //   Hétvége     péntek és szombat éjszakája
+//   Kiemelt     az admin által felvett időszak (ünnep, szünet) éjszakája: a saját ára érvényes a létszám szerint, a
+//               hétköznapi és a hétvégi ár helyett (migrations/0006). A tol és az ig az első és az utolsó éjszaka.
 //   Fős sáv     a felnőttek, a felárköteles korhatár fölötti gyerekek (12 évtől), és ha a gyerekFonek be van
 //               kapcsolva, a felárköteles gyerekek (5-11 év) is. A 0-4 éves gyerek soha nem számít főnek.
 //   Gyerek      gyerekIngyenesKor-ig (bezárólag) ingyenes, gyerekFelarKor-ig gyerekDij, éjszakánként vagy
 //               tartózkodásonként (gyerekEgyseg: 'ej' | 'tartozkodas').
 //   Létszám     felnőtt + minden gyerek legfeljebb maxVendeg (a ház férőhelye, alapértéke 7, mert az árlista eddig tart).
 //   Előleg      az összeg elolegSzazalek százaléka egész forintra kerekítve, a maradék az érkezéskor fizetendő.
+//
+// Foglalási szabályok (szabalyEllenoriz, az admin kézi foglalására nem vonatkozik):
+//   min_ej      a kiemelt időszakot érintő foglalás legalább ennyi éjszakás legyen (ha az időszaknak van ilyen értéke)
+//   hétvége     ha a hetvegeEgyutt be van kapcsolva, a péntek és a szombat éjszaka csak együtt foglalható
 //
 // A beállítások a D1 `beallitasok` táblájában vannak (migrations/0003), az admin szerkeszti őket. A foglaláskor a
 // szerver mindig újraszámolja az árat ezzel a függvénnyel, a kliens által küldött árat nem fogadjuk el.
@@ -31,6 +37,8 @@ export const ALAP_ARAZAS = {
   gyerekEgyseg: 'ej',
   gyerekFonek: false,
   elolegSzazalek: 50,
+  // a péntek és a szombat éjszaka csak együtt foglalható (migrations/0006, az admin kikapcsolhatja)
+  hetvegeEgyutt: true,
   // az ügyfél második válasza, 2026-12-18 18:16: csak előleg van (a 0005 írja át a 0004-es szöveget)
   lemondasiFeltetelek: 'Az érkezés előtt legalább 30 nappal a lemondás díjmentes, a befizetett előleg teljes összege visszajár. '
     + 'Az érkezés előtt 15-29 nappal történő lemondásnál a befizetett előleg nem jár vissza. '
@@ -75,13 +83,19 @@ export function gyerekekEllenoriz(v) {
   });
 }
 
+/** A kiemelt időszak, amelybe az éjszaka esik (a tol és az ig is benne van), vagy null. */
+export function kiemeltNap(datum, kiemelt = []) {
+  return kiemelt.find((k) => k.tol <= datum && datum <= k.ig) || null;
+}
+
 /**
  * Az ár kiszámítása. Az időszak alapellenőrzését (múlt, minimum éjszaka) a hívó végzi; itt csak az számít,
  * hogy az időszak értelmes-e.
- * @returns {{ ejszakak: {datum:string, tipus:string, ar:number}[], fo:number, fizetosGyerek:number, gyerekFelar:number,
+ * A `kiemelt` a nem törölt kiemelt időszakok listája ({ nev, tol, ig, ar: [1-8 főre], minEj }).
+ * @returns {{ ejszakak: {datum:string, tipus:string, ar:number, idoszak?:string}[], fo:number, fizetosGyerek:number, gyerekFelar:number,
  *   osszesen:number, eloleg:number, maradek:number, elolegSzazalek:number }}
  */
-export function arSzamol({ erkezes, tavozas, felnott, gyerekek }, b) {
+export function arSzamol({ erkezes, tavozas, felnott, gyerekek }, b, kiemelt = []) {
   if (!ervenyesDatum(erkezes)) throw mezoHiba('erkezes', 'Add meg az érkezés napját.');
   if (!ervenyesDatum(tavozas)) throw mezoHiba('tavozas', 'Add meg a távozás napját.');
   if (tavozas <= erkezes) throw mezoHiba('tavozas', 'A távozás napja az érkezés utáni nap legyen.');
@@ -101,10 +115,12 @@ export function arSzamol({ erkezes, tavozas, felnott, gyerekek }, b) {
 
   const ejszakak = [];
   for (let d = erkezes; d < tavozas; d = napHozzaad(d, 1)) {
-    const tipus = ejszakaTipus(d);
-    const ar = (tipus === 'hetvege' ? b.arHetvege : b.arHetkoznap)[fo - 1];
+    const k = kiemeltNap(d, kiemelt);
+    const tipus = k ? 'kiemelt' : ejszakaTipus(d);
+    // a kiemelt időszakban hiányzó ár nem esik vissza a normál árra: az ár ott mindig az övék
+    const ar = (k ? k.ar : tipus === 'hetvege' ? b.arHetvege : b.arHetkoznap)[fo - 1];
     if (!Number.isInteger(ar)) throw mezoHiba('felnott', `${fo} fős társaságra most nem tudunk árat adni. Hívj minket: +36 20 372 6984.`);
-    ejszakak.push({ datum: d, tipus, ar });
+    ejszakak.push(k ? { datum: d, tipus, ar, idoszak: k.nev } : { datum: d, tipus, ar });
   }
   const gyerekFelar = felaros * b.gyerekDij * (b.gyerekEgyseg === 'tartozkodas' ? 1 : ejSzam);
   const osszesen = ejszakak.reduce((s, e) => s + e.ar, 0) + gyerekFelar;
@@ -113,6 +129,31 @@ export function arSzamol({ erkezes, tavozas, felnott, gyerekek }, b) {
     ejszakak, fo, fizetosGyerek: felaros, gyerekFelar, osszesen, eloleg, maradek: osszesen - eloleg, elolegSzazalek: b.elolegSzazalek,
     gyerekDij: b.gyerekDij, gyerekEgyseg: b.gyerekEgyseg, gyerekFelarTol: b.gyerekIngyenesKor + 1, gyerekFelarIg: b.gyerekFelarKor,
   };
+}
+
+export const HETVEGE_UZENET = 'Hétvégén a péntek és a szombat éjszaka csak együtt foglalható.';
+
+/**
+ * A nyilvános foglalás szabályai az ár mellett: a kiemelt időszak legkevesebb éjszakája és a hétvégi pár.
+ * Az admin kézi (telefonos) foglalására nem vonatkozik. Az időszak alapellenőrzése (idoszakEllenoriz) előbb fut.
+ */
+export function szabalyEllenoriz({ erkezes, tavozas }, b, kiemelt = []) {
+  const ejSzam = napKulonbseg(erkezes, tavozas);
+  const erintett = [];
+  for (let d = erkezes; d < tavozas; d = napHozzaad(d, 1)) {
+    const k = kiemeltNap(d, kiemelt);
+    if (k && !erintett.includes(k)) erintett.push(k);
+    if (b.hetvegeEgyutt !== false) {
+      const nap = new Date(`${d}T00:00:00Z`).getUTCDay();
+      // a péntek éjszakája után a szombaté is kell, a szombaté előtt a pénteké
+      if ((nap === 5 && napHozzaad(d, 1) >= tavozas) || (nap === 6 && d === erkezes)) throw mezoHiba('tavozas', HETVEGE_UZENET);
+    }
+  }
+  for (const k of erintett) {
+    if (Number.isInteger(k.minEj) && ejSzam < k.minEj) {
+      throw mezoHiba('tavozas', `Ebben az időszakban (${k.nev}) legalább ${k.minEj} éjszakára lehet foglalni.`);
+    }
+  }
 }
 
 /**
@@ -170,6 +211,7 @@ export function arazasEllenoriz(d) {
     ki.gyerekEgyseg = d.gyerekEgyseg;
   }
   if ('gyerekFonek' in d) ki.gyerekFonek = d.gyerekFonek === true || d.gyerekFonek === 'true';
+  if ('hetvegeEgyutt' in d) ki.hetvegeEgyutt = d.hetvegeEgyutt === true || d.hetvegeEgyutt === 'true';
   if ('elolegSzazalek' in d) ki.elolegSzazalek = egeszKozott(d.elolegSzazalek, 1, 100, 'elolegSzazalek', 'Az előleg 1 és 100 százalék közötti egész szám legyen.');
   if ('lemondasiFeltetelek' in d) {
     const s = tisztaSzoveg(d.lemondasiFeltetelek);
@@ -206,4 +248,39 @@ export function arazasOsszhang(b) {
     }
   }
   if (b.gyerekFelarKor < b.gyerekIngyenesKor) throw mezoHiba('gyerekFelarKor', 'A gyerekár korhatára nem lehet kisebb az ingyenes korhatárnál.');
+}
+
+// ---------------------------------------------------------------- kiemelt időszakok (admin)
+
+const MAX_KIEMELT_EJ = 366;
+
+/**
+ * Az admin által küldött kiemelt időszak ellenőrzése. Az ár a legnagyobb foglalható létszámig minden főre kötelező,
+ * a rendszer nem tölti ki magától. A legkevesebb éjszaka elhagyható (null).
+ * @returns {{ nev:string, tol:string, ig:string, ar:(number|null)[], minEj:number|null }}
+ */
+export function kiemeltEllenoriz(d, { maxVendeg }) {
+  const nev = tisztaSzoveg(d.nev).replace(/\s+/g, ' ');
+  if (!nev) throw mezoHiba('nev', 'Add meg az időszak nevét, például Karácsony.');
+  if (nev.length > 60) throw mezoHiba('nev', 'Az időszak neve legfeljebb 60 karakter lehet.');
+  const tol = String(d.tol ?? '').trim();
+  const ig = String(d.ig ?? '').trim();
+  if (!ervenyesDatum(tol)) throw mezoHiba('tol', 'Add meg az időszak első éjszakájának dátumát.');
+  if (!ervenyesDatum(ig)) throw mezoHiba('ig', 'Add meg az időszak utolsó éjszakájának dátumát.');
+  if (ig < tol) throw mezoHiba('ig', 'Az utolsó éjszaka nem lehet az első előtt.');
+  if (napKulonbseg(tol, ig) >= MAX_KIEMELT_EJ) throw mezoHiba('ig', `Egy kiemelt időszak legfeljebb ${MAX_KIEMELT_EJ} éjszakás lehet.`);
+  const ar = arLista(d.ar, 'ar');
+  for (let fo = 1; fo <= maxVendeg; fo++) {
+    if (!Number.isInteger(ar[fo - 1])) throw mezoHiba('ar', `Add meg az árat 1-${maxVendeg} főre (a ${fo} fős ár hiányzik).`);
+  }
+  let minEj = null;
+  if (!(d.minEj === null || d.minEj === undefined || (typeof d.minEj === 'string' && d.minEj.trim() === ''))) {
+    minEj = egeszKozott(d.minEj, 1, 30, 'minEj', 'A legkevesebb éjszaka 1 és 30 közötti egész szám legyen, vagy hagyd üresen.');
+  }
+  return { nev, tol, ig, ar, minEj };
+}
+
+/** Az első olyan (másik) kiemelt időszak, amellyel az új közös éjszakán osztozik, vagy null. */
+export function kiemeltAtfedes(uj, lista) {
+  return lista.find((k) => k.id !== uj.id && k.tol <= uj.ig && uj.tol <= k.ig) || null;
 }

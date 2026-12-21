@@ -1,7 +1,7 @@
 // iCal-import (szallas.hu, Booking), az óránkénti ütemező végpontja és a levél-outbox.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { d1Utanzat } from './d1-utanzat.mjs';
+import { d1Utanzat, hetvegiSzabalyNelkul } from './d1-utanzat.mjs';
 import { icsBeolvas, icsKeszit } from '../functions/_lib/ical.js';
 import { importFuttat } from '../functions/_lib/ical-import.js';
 import { onRequest as foglalasKeres } from '../functions/api/foglalas-keres.js';
@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { globalThis.fetch = eredetiFetch; });
 
 async function kornyezet(extra = {}) {
-  const env = { DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', ...extra };
+  const env = { DB: hetvegiSzabalyNelkul(d1Utanzat()), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', ...extra };
   await sema(env.DB);
   return env;
 }

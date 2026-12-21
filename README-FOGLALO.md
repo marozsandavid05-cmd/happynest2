@@ -178,6 +178,27 @@ npx wrangler d1 execute happynest-foglalo --remote --command "INSERT INTO d1_mig
 
 Az ÁSZF és a foglalási oldal lemondási szövege ugyanez legyen (a weboldal része).
 
+### 2.1.5 Frissítés: kiemelt időszakok és a hétvégi szabály (`0006_kiemelt_idoszakok.sql`)
+
+Új tábla: `kiemelt_idoszakok` (`id`, `nev`, `tol`, `ig`, `ar`, `min_ej`, `letrehozva`, `modositva`, `torolve_at`). Egy sor egy ünnep vagy szünet (karácsony, szilveszter, húsvét, március 15., augusztus 20., november 1., Valentin-nap, őszi és tavaszi szünet), amelyet az admin az **Árak** menü „Kiemelt időszakok” blokkjában vesz fel, módosít és töröl.
+
+- A `tol` és az `ig` az időszak első és utolsó **éjszakája**, mindkettő benne van. A karácsony például `2027-12-23` és `2027-12-26`: a 23., 24., 25. és 26. éjszaka kiemelt, a 27-i távozás napja nem számít.
+- Az `ar` JSON-tömb 1-8 főre, ugyanolyan formában, mint az `arHetkoznap`. A legnagyobb létszámig minden főre kötelező, a rendszer nem tölt ki árat magától. Ha egy éjszaka kiemelt időszakba esik, arra az éjszakára az időszak ára érvényes a hétköznapi és a hétvégi ár helyett. A gyerekár és az előleg számítása változatlan.
+- A `min_ej` nem kötelező. Ha a foglalás legalább egy éjszakája az időszakba esik, a foglalás legalább ennyi éjszakás legyen. Hibaüzenet: „Ebben az időszakban (Karácsony) legalább 3 éjszakára lehet foglalni.”
+- Két időszak nem fedheti egymást (az admin 409-et kap az ütköző időszak nevével). Az egymás utáni, érintkező időszak rendben van.
+- A törlés puha (`torolve_at`). A már lezárult időszak az adminban az „Elmúlt időszakok” alatt, halványan látszik, a weboldalon nem.
+- A gyors kitöltő gombok csak a nevet és a következő esedékes dátumot írják be (húsvétnál számolva: nagypéntek, nagyszombat és húsvétvasárnap éjszakája). Az őszi és a tavaszi szünetnél a dátum üres, azt ők adják meg.
+
+A migráció a `beallitasok` táblába a `hetvegeEgyutt` kapcsolót is beírja, alapértéke `true`, a meglévő értéket nem írja felül. Bekapcsolva a péntek és a szombat éjszaka csak együtt foglalható: a csak péntek vagy csak szombat éjszakát tartalmazó foglalást a szerver elutasítja („Hétvégén a péntek és a szombat éjszaka csak együtt foglalható.”). A hosszabb foglalás rendben van (csütörtöktől vasárnapig, péntektől hétfőig), csak a hétvégi pár nem bontható szét. Kiemelt időszakban is érvényes, a `min_ej` mellett. Az admin saját „Új foglalás” funkciójára nem vonatkozik (telefonos kivétel). A kapcsoló az Árak menüben van: „A péntek és a szombat csak együtt foglalható”.
+
+```
+npx wrangler d1 migrations list happynest-foglalo --remote      (a 0006 a várakozók között)
+npx wrangler d1 migrations apply happynest-foglalo --remote
+npx wrangler d1 execute happynest-foglalo --remote --command "SELECT ertek FROM beallitasok WHERE kulcs = 'hetvegeEgyutt'"
+```
+
+Ha a kód előbb ment ki, az első kérés már létrehozta a táblát és a kapcsolót (a `sema()` pótolja). A migráció `IF NOT EXISTS` és `INSERT OR IGNORE` utasításokból áll, ezért ilyenkor is hiba nélkül lefut.
+
 ### 2.2 Google service account (a naptárhoz)
 
 1. A Google Cloud Console-ban hozz létre egy projektet (vagy használj meglévőt), és kapcsold be a **Google Calendar API**-t.
@@ -297,12 +318,12 @@ CRON_SECRET=<véletlen>
 ## 4. Végpontok röviden
 
 - `GET /api/naptar?tol&ig`: nyilvános foglaltság, legfeljebb 400 nap. Állapotok: `szabad`, `foglalt`, `erkezes`, `tavozas`, `csere`, `mult`. Csak a visszaigazolt foglalás, a lezárt nap és az importált foglalás számít, a függő kérés nem.
-- `GET /api/arlista`: a nyilvános árlista (5 perces gyorsítótár): `{ hetkoznap: { "1": 45000, …, "7": 90000 }, hetvege: {…}, gyerek: { ingyenesIg, felarIg, felar, egyseg: 'ej'|'tartozkodas', fonekSzamit }, elolegSzazalek, maxVendeg, kutyaFelar }`.
-- `POST /api/ar` `{ erkezes, tavozas, felnott, gyerekek: [életkor, …] }`: a várható ár. Válasz: `{ ejszakak: [{ datum, tipus: 'hetkoznap'|'hetvege', ar }], gyerekFelar, osszesen, eloleg, maradek, elolegSzazalek, elolegHatarido, ervenyes, hiba?, mezo? }`. Ha az időszak nem foglalható (múlt, minimum éjszaka, foglalt nap), az ár látszik, de `ervenyes: false`.
+- `GET /api/arlista`: a nyilvános árlista (5 perces gyorsítótár): `{ hetkoznap: { "1": 45000, …, "7": 90000 }, hetvege: {…}, gyerek: { ingyenesIg, felarIg, felar, egyseg: 'ej'|'tartozkodas', fonekSzamit }, elolegSzazalek, maxVendeg, kutyaFelar, hetvegeEgyutt, kiemelt: [{ nev, tol, ig, ar: { "1": …, "7": … }, minEj }] }`. A `kiemelt` a még nem lezárult időszakokat adja a `tol` szerint. A weboldal az árlista alatt listázza őket, és a „Jó tudni” blokkban csak akkor mutatja a hétvégi sort, ha a `hetvegeEgyutt` igaz.
+- `POST /api/ar` `{ erkezes, tavozas, felnott, gyerekek: [életkor, …] }`: a várható ár. Válasz: `{ ejszakak: [{ datum, tipus: 'hetkoznap'|'hetvege'|'kiemelt', ar, idoszak? }], gyerekFelar, osszesen, eloleg, maradek, elolegSzazalek, elolegHatarido, ervenyes, hiba?, mezo? }`. A kiemelt éjszakánál az `idoszak` az időszak neve. Ha az időszak nem foglalható (múlt, minimum éjszaka, a kiemelt időszak legkevesebb éjszakája, a hétvégi pár, foglalt nap), az ár látszik, de `ervenyes: false`.
 - `POST /api/foglalas`: foglalás (a `FOGLALAS_MOD` szerint azonnali vagy kérés). Mezők: `nev`, `email`, `telefon`, `erkezes`, `tavozas`, `felnott`, `gyerekek` (életkorok tömbje, 0-17), `kutya`, `uzenet`, `adatkezeles: true`, azonnali módban `aszf: true`, továbbá `erkezesIdo` (`HH:MM`, 14:00 és 23:30 között, fél óránként), `kozlekedes` (`auto`, `tomegkozlekedes`, `egyeb`), autóval `autok` (1-4), kutyával `kutyaInfo` (legfeljebb 200 karakter), nem kötelező `alkalom` (100), `szamlazasNev`, `szamlazasCim` (200-200); a `weboldal` mező honeypot. Válasz: `201 { azonosito, osszesen, eloleg, elolegHatarido (ÉÉÉÉ-HH-NN), uzenet }`. Hiba: `400 { hiba, mezo }`, foglalt időszakra `409 { hiba, mezo: 'erkezes' }`, idegen originről 403, óránként IP-nként 5 sikeres foglalás felett 429. A régi `gyerek` darabszám és `gyerekEletkor` szöveg is elfogadott, ha a szövegben pontosan annyi életkor van.
 - `POST /api/foglalas-keres`: a régi végpont, ugyanaz, mint a `POST /api/foglalas`.
 - `GET /api/naptar.ics?kulcs=…`: iCal-export a szallas.hu-nak és a Bookingnak, személyes adat nélkül.
-- `/api/admin/*`: admin, Access mögött. Az azonnali foglaláshoz: `POST foglalas/:id/eloleg { megerkezett: true|false }`, `POST foglalas/:id/lemond { indok? }` (a napok felszabadulnak, a vendég levelet kap), `PUT beallitasok` az ártáblával.
+- `/api/admin/*`: admin, Access mögött. Az azonnali foglaláshoz: `POST foglalas/:id/eloleg { megerkezett: true|false }`, `POST foglalas/:id/lemond { indok? }` (a napok felszabadulnak, a vendég levelet kap), `PUT beallitasok` az ártáblával és a `hetvegeEgyutt` kapcsolóval. Kiemelt időszakok: `POST kiemelt { nev, tol, ig, ar: [1-7 főre], minEj? }` (201, `{ id }`), `PUT kiemelt/:id` (ugyanazok a mezők), `DELETE kiemelt/:id`; átfedésnél 409. Az áttekintés (`GET attekintes`) `kiemelt` mezője az összes nem törölt időszakot adja.
 - `POST /api/cron/orankent`: az ütemező hívja, `X-Cron-Kulcs` fejléccel.
 
 A kettős foglalást az adatbázis zárja ki: az `ejszakak` táblában minden éjszaka elsődleges kulcs.

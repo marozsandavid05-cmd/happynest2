@@ -98,7 +98,7 @@ test('ár: 8 fő nem foglalható (ervenyes: false, a mező nevével), idegen ori
 test('ár: foglalt vagy múltbeli időszakra az ár látszik, de nem érvényes; a minimum éjszaka is érvényesül', async () => {
   const env = kornyezet();
   assert.equal((await foglal(env, torzs())).status, 201);
-  const j = await (await ar(env, { erkezes: csut(2), tavozas: csut(6), felnott: 2 })).json();
+  const j = await (await ar(env, { erkezes: csut(1), tavozas: csut(6), felnott: 2 })).json();
   assert.equal(j.ervenyes, false);
   assert.equal(j.osszesen > 0, true);
   assert.match(j.hiba, /foglalt/);
@@ -149,9 +149,9 @@ test('foglalás: dupla foglalás 409; átfedő, lezárt és importált napra is 
   assert.equal((await foglal(env, torzs({ erkezes: csut(4), tavozas: csut(6) }))).status, 201, 'a távozás napján érkezhet a következő vendég');
 
   await adminHiv(env, 'POST', '/api/admin/lezaras', { tol: csut(10), ig: csut(10), ok: 'saját használat' });
-  assert.equal((await foglal(env, torzs({ erkezes: csut(9), tavozas: csut(11) }))).status, 409);
+  assert.equal((await foglal(env, torzs({ erkezes: csut(8), tavozas: csut(11) }))).status, 409);
   await env.DB.prepare(`INSERT INTO import_esemenyek (forras, uid, erkezes, tavozas) VALUES ('szallas', 'x1', ?, ?)`).bind(csut(20), csut(22)).run();
-  const imp = await foglal(env, torzs({ erkezes: csut(21), tavozas: csut(23) }), { ip: '203.0.113.8' });
+  const imp = await foglal(env, torzs({ erkezes: csut(21), tavozas: csut(24) }), { ip: '203.0.113.8' });
   assert.equal(imp.status, 409);
   assert.equal((await imp.json()).mezo, 'erkezes');
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM foglalasok').first()).n, 2);
@@ -223,6 +223,8 @@ test('árlista: GET /api/arlista az admin ártáblájából, 5 perces gyorsító
     elolegSzazalek: 50,
     maxVendeg: 7,
     kutyaFelar: 0,
+    hetvegeEgyutt: true,
+    kiemelt: [],
   });
   await adminHiv(env, 'PUT', '/api/admin/beallitasok', {
     maxVendeg: 6, arHetvege: [52000, 52000, 65000, 75000, 84000, 90000, 95000, null], gyerekEgyseg: 'tartozkodas', gyerekFonek: true, elolegSzazalek: 40,

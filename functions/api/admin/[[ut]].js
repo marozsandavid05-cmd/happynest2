@@ -14,7 +14,11 @@
 //   DELETE lezaras/:id
 //   PUT    beallitasok                    { minEj?, ertesitesiCim?, icalImport?, és az ártábla: arHetkoznap?, arHetvege?,
 //                                            maxVendeg?, gyerekIngyenesKor?, gyerekFelarKor?, gyerekDij?, gyerekEgyseg?,
-//                                            gyerekFonek?, elolegSzazalek?, lemondasiFeltetelek?, bankszamla?, kedvezmenyezett?, bank? }
+//                                            gyerekFonek?, elolegSzazalek?, lemondasiFeltetelek?, bankszamla?, kedvezmenyezett?, bank?,
+//                                            hetvegeEgyutt? }
+//   POST   kiemelt { nev, tol, ig, ar: [1-7 főre], minEj? }   kiemelt időszak (ünnep, szünet) saját árral; átfedés 409
+//   PUT    kiemelt/:id                    módosítás (ugyanazok a mezők)
+//   DELETE kiemelt/:id                    törlés (puha: torolve_at)
 //   GET    ical-link                      a kiadott iCal-naptár címe (titkos kulccsal)
 //   POST   ical-link/uj                   új kulcs (a régi cím megszűnik)
 //   POST   ical-import                    a külső naptárak beolvasása most
@@ -23,21 +27,22 @@
 
 import { json, jsonOlvas, HttpError, metodusok } from '../../_lib/http.js';
 import { sema } from '../../_lib/sema.js';
-import { budapestiMa, napHozzaad, ervenyesDatum, napKulonbseg } from '../../_lib/datum.js';
+import { budapestiMa, napHozzaad, ervenyesDatum, napKulonbseg, magyarDatum } from '../../_lib/datum.js';
 import { idoszakEllenoriz, telefonNormalizal, reszletekEllenoriz, MAX_VENDEG } from '../../_lib/keres-ellenorzes.js';
 import { normalizalEmail } from '../../_lib/email-cim.js';
 import {
   beallitasok, beallitasIr, beallitasEllenoriz, valtozott, titok, titokUj, utkozesVizsgal,
-  ejszakaFoglal, ejszakaFelszabadit, batchUtkozessel, ujAzonosito,
+  ejszakaFoglal, ejszakaFelszabadit, batchUtkozessel, ujAzonosito, kiemeltLista,
 } from '../../_lib/tarolo.js';
 import { levelSorok, levelSorokHa, hatterKuldes } from '../../_lib/mailer.js';
 import { vendegVisszaigazolva, vendegElutasitva, vendegFoglalasLemondva, vendegFoglalasVegleges } from '../../_lib/levelek.js';
-import { arazasOsszhang } from '../../_lib/arazas.js';
+import { arazasOsszhang, kiemeltEllenoriz, kiemeltAtfedes } from '../../_lib/arazas.js';
 import { sorbaUtasitasok, naptarHatter, naptarSzinkron, naptarAllapot, bekotve } from '../../_lib/gnaptar.js';
 import { importFuttat, cimRovid } from '../../_lib/ical-import.js';
 
 const ID_RE = /^[A-Z0-9]{8}$/;
 const LEZ_RE = /^L[A-Z0-9]{8}$/;
+const KIEM_RE = /^K[A-Z0-9]{8}$/;
 const szoveg = (v, max, mezo, nev) => {
   const s = String(v ?? '').normalize('NFC').trim();
   if (s.length > max) throw new HttpError(400, `${nev} legfeljebb ${max} karakter lehet.`, { mezo });
@@ -67,7 +72,7 @@ async function attekintes(context) {
   const db = env.DB;
   const ma = budapestiMa();
   const regiHatar = Date.now() - 30 * 86400e3;
-  const [k, f, l, b, imp, gn] = await Promise.all([
+  const [k, f, l, b, imp, gn, kiemelt] = await Promise.all([
     db.prepare(`SELECT id, nev, email, telefon, erkezes, tavozas, felnott, gyerek, kutya, uzenet, allapot, elutasitas_oka, letrehozva, ${RESZLET_OSZLOPOK}
       FROM keresek WHERE allapot = 'fuggo' OR modositva >= ? ORDER BY allapot != 'fuggo', erkezes LIMIT 200`).bind(regiHatar).all(),
     // a lemondott foglalás is látszik (áthúzva), a törölt nem
@@ -78,6 +83,7 @@ async function attekintes(context) {
     beallitasok(db),
     db.prepare(`SELECT url, allapot, uzenet, esemenyek, utolso_proba, utolso_siker FROM import_allapot`).all(),
     naptarAllapot(env, db),
+    kiemeltLista(db),
   ]);
   const levelek = await db.prepare(`SELECT COUNT(*) AS n FROM outbox WHERE sent = 0`).first('n');
   // a Google Naptár elakadt tételeinek újrapróbálása a háttérben (a választ nem lassítja)
@@ -91,6 +97,7 @@ async function attekintes(context) {
     foglalasok: f.results || [],
     lezarasok: l.results || [],
     beallitasok: b,
+    kiemelt,
     importok: (imp.results || []).map((r) => ({
       cim: cimRovid(r.url), allapot: r.allapot, uzenet: r.uzenet, esemenyek: r.esemenyek,
       utolsoProba: new Date(r.utolso_proba).toISOString(), utolsoSiker: r.utolso_siker ? new Date(r.utolso_siker).toISOString() : null,
@@ -342,13 +349,62 @@ async function lezarasTorol(context, id) {
   return json({ ok: true });
 }
 
+// ---------------------------------------------------------------- kiemelt időszakok
+
+const kiemeltSzoveg = (k) => `${k.nev} (${magyarDatum(k.tol)} és ${magyarDatum(k.ig)} közötti éjszakák)`;
+
+/** Új (id nélkül) vagy módosított kiemelt időszak mentése. Az átfedés-vizsgálat a mentéssel egy utasításban fut. */
+async function kiemeltMent(context, id) {
+  const db = context.env.DB;
+  if (id && !KIEM_RE.test(id)) throw nincs('A kiemelt időszak');
+  const b = await beallitasok(db);
+  const k = kiemeltEllenoriz(await jsonOlvas(context.request), { maxVendeg: b.maxVendeg });
+  const lista = await kiemeltLista(db);
+  if (id && !lista.some((x) => x.id === id)) throw nincs('A kiemelt időszak');
+  const atfedesHiba = (x) => new HttpError(409, `Ez az időszak átfedi ezt: ${kiemeltSzoveg(x)}. Egy éjszaka csak egy kiemelt időszakba tartozhat, ezért előbb azt módosítsd.`, { mezo: 'tol' });
+  const elso = kiemeltAtfedes({ ...k, id }, lista);
+  if (elso) throw atfedesHiba(elso);
+  const most = Date.now();
+  const ujId = id || ujAzonosito(8, 'K');
+  // a NOT EXISTS védi az átfedést akkor is, ha közben egy másik mentés ugyanide írt
+  const nincsAtfedes = `NOT EXISTS (SELECT 1 FROM kiemelt_idoszakok WHERE torolve_at IS NULL AND id != ? AND tol <= ? AND ig >= ?)`;
+  const r = id
+    ? await db.prepare(`UPDATE kiemelt_idoszakok SET nev = ?, tol = ?, ig = ?, ar = ?, min_ej = ?, modositva = ? WHERE id = ? AND torolve_at IS NULL AND ${nincsAtfedes}`)
+      .bind(k.nev, k.tol, k.ig, JSON.stringify(k.ar), k.minEj, most, id, id, k.ig, k.tol).run()
+    : await db.prepare(`INSERT INTO kiemelt_idoszakok (id, nev, tol, ig, ar, min_ej, letrehozva, modositva) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${nincsAtfedes}`)
+      .bind(ujId, k.nev, k.tol, k.ig, JSON.stringify(k.ar), k.minEj, most, most, ujId, k.ig, k.tol).run();
+  if (!r.meta.changes) {
+    const ujra = kiemeltAtfedes({ ...k, id }, await kiemeltLista(db));
+    if (ujra) throw atfedesHiba(ujra);
+    throw nincs('A kiemelt időszak');
+  }
+  return json({ ok: true, id: ujId }, id ? 200 : 201);
+}
+
+async function kiemeltTorol(context, id) {
+  const db = context.env.DB;
+  if (!KIEM_RE.test(id)) throw nincs('A kiemelt időszak');
+  const r = await db.prepare(`UPDATE kiemelt_idoszakok SET torolve_at = ? WHERE id = ? AND torolve_at IS NULL`).bind(Date.now(), id).run();
+  if (!r.meta.changes) throw nincs('A kiemelt időszak');
+  return json({ ok: true });
+}
+
 // ---------------------------------------------------------------- beállítások, iCal, szinkron
 
 async function beallitasMent(context) {
   const db = context.env.DB;
   const uj = beallitasEllenoriz(await jsonOlvas(context.request));
   // az ártábla összhangja a mentés utáni teljes beállításon (a max fő minden létszámához kell ár)
-  arazasOsszhang({ ...(await beallitasok(db)), ...uj });
+  const teljes = { ...(await beallitasok(db)), ...uj };
+  arazasOsszhang(teljes);
+  // a még előttünk álló kiemelt időszakoknál is kell ár a legnagyobb létszám minden főjére
+  for (const k of await kiemeltLista(db, { igTol: budapestiMa() })) {
+    for (let fo = 1; fo <= teljes.maxVendeg; fo++) {
+      if (!Number.isInteger(k.ar[fo - 1])) {
+        throw new HttpError(400, `Előbb add meg ${fo} főre is az árat ennél a kiemelt időszaknál: ${k.nev}. Utána növelheted a legnagyobb létszámot.`, { mezo: 'maxVendeg' });
+      }
+    }
+  }
   const most = Date.now();
   const ut = Object.entries(uj).map(([k, v]) => beallitasIr(db, k, v, most));
   if (ut.length) await db.batch([...ut, valtozott(db, most)]);
@@ -377,6 +433,7 @@ export const onRequest = async (context) => {
       if (a === 'foglalas' && b && c === 'eloleg') return eloleg(context, b);
       if (a === 'foglalas' && b && c === 'lemond') return lemond(context, b);
       if (a === 'lezaras' && !b) return lezarasUj(context);
+      if (a === 'kiemelt' && !b) return kiemeltMent(context, null);
       if (a === 'ical-link' && b === 'uj' && !c) return titokUj(context.env.DB, 'ical-kulcs').then((k) => json({ url: icalCim(context, k) }));
       if (a === 'ical-import' && !b) return importFuttat(context.env, context.env.DB).then((eredmeny) => json({ eredmeny }));
       if (a === 'naptar-szinkron' && !b) {
@@ -388,12 +445,14 @@ export const onRequest = async (context) => {
     PUT: () => {
       if (a === 'foglalas' && b && !c) return foglalasModosit(context, b);
       if (a === 'beallitasok' && !b) return beallitasMent(context);
+      if (a === 'kiemelt' && b && !c) return kiemeltMent(context, b);
       return null;
     },
     DELETE: () => {
       if (a === 'keres' && b && !c) return keresTorol(context, b);
       if (a === 'foglalas' && b && !c) return foglalasTorol(context, b);
       if (a === 'lezaras' && b && !c) return lezarasTorol(context, b);
+      if (a === 'kiemelt' && b && !c) return kiemeltTorol(context, b);
       return null;
     },
   };

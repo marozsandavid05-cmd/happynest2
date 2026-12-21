@@ -99,10 +99,12 @@ const TIPUS_NEV = { hetkoznap: 'hétköznapi', hetvege: 'hétvégi' };
 export function arSorok(a) {
   const csoport = new Map();
   for (const e of a.ejszakak || []) {
-    const kulcs = `${e.tipus}|${e.ar}`;
-    csoport.set(kulcs, { tipus: e.tipus, ar: e.ar, n: (csoport.get(kulcs)?.n || 0) + 1 });
+    const kulcs = `${e.tipus}|${e.idoszak || ''}|${e.ar}`;
+    csoport.set(kulcs, { tipus: e.tipus, idoszak: e.idoszak, ar: e.ar, n: (csoport.get(kulcs)?.n || 0) + 1 });
   }
-  const sorok = [...csoport.values()].map((c) => [`${c.n} ${TIPUS_NEV[c.tipus] || c.tipus} éjszaka`, `${c.n} × ${ftSzoveg(c.ar)} = ${ftSzoveg(c.n * c.ar)}`]);
+  // a kiemelt éjszaka az időszak nevével: „4 éjszaka (Karácsony)”
+  const cimke = (c) => (c.tipus === 'kiemelt' ? `${c.n} éjszaka (${c.idoszak})` : `${c.n} ${TIPUS_NEV[c.tipus] || c.tipus} éjszaka`);
+  const sorok = [...csoport.values()].map((c) => [cimke(c), `${c.n} × ${ftSzoveg(c.ar)} = ${ftSzoveg(c.n * c.ar)}`]);
   if (a.gyerekFelar > 0) {
     const ej = (a.ejszakak || []).length;
     const reszlet = `${a.fizetosGyerek} gyerek × ${ftSzoveg(a.gyerekDij)}${a.gyerekEgyseg === 'tartozkodas' ? '' : ` × ${ej} éjszaka`}`;

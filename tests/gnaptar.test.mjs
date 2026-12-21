@@ -4,7 +4,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
-import { d1Utanzat } from './d1-utanzat.mjs';
+import { d1Utanzat, hetvegiSzabalyNelkul } from './d1-utanzat.mjs';
 import { onRequest as foglalasKeres } from '../functions/api/foglalas-keres.js';
 import { onRequest as adminKapu } from '../functions/api/admin/_middleware.js';
 import { onRequest as admin } from '../functions/api/admin/[[ut]].js';
@@ -88,7 +88,7 @@ afterEach(() => {
 // ---------------------------------------------------------------- segédek
 
 const kornyezet = (extra = {}) => ({
-  DB: d1Utanzat(), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', GOOGLE_SA_KEY: SA_KEY, GOOGLE_NAPTAR_ID: NAPTAR, ...extra,
+  DB: hetvegiSzabalyNelkul(d1Utanzat()), DEV_EMAIL: 'david.teszt@example.com', FOGLALAS_MOD: 'keres', GOOGLE_SA_KEY: SA_KEY, GOOGLE_NAPTAR_ID: NAPTAR, ...extra,
 });
 
 async function hiv(fn, env, { method = 'GET', ut, body, params = {}, admin: adminE = false } = {}) {

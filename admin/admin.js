@@ -432,6 +432,140 @@
 
   var LETSZAM_MAX = 8;
 
+  // ------------------------------------------------------------ kiemelt időszakok (az Árak nézetben)
+
+  function isoNap(y, m, n) { return datumSzoveg(new Date(Date.UTC(y, m - 1, n))); }
+  // húsvétvasárnap (Gauss-féle algoritmus, a Gergely-naptár szerint)
+  function husvet(y) {
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+    var g = Math.floor((b - f + 1) / 3), hh = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+    var l = (32 + 2 * e + 2 * i - hh - k) % 7, m = Math.floor((a + 11 * hh + 22 * l) / 451);
+    var ho = Math.floor((hh + l - 7 * m + 114) / 31), nap = ((hh + l - 7 * m + 114) % 31) + 1;
+    return isoNap(y, ho, nap);
+  }
+  // a gyakori nevek: a tol és az ig az első és az utolsó éjszaka; az iskolai szünetek dátuma évről évre más, üresen marad
+  var GYORS = [
+    ['Március 15.', function (y) { return [isoNap(y, 3, 14), isoNap(y, 3, 15)]; }],
+    ['Húsvét', function (y) { var v = husvet(y); return [napPlusz(v, -2), v]; }],
+    ['Augusztus 20.', function (y) { return [isoNap(y, 8, 19), isoNap(y, 8, 20)]; }],
+    ['November 1.', function (y) { return [isoNap(y, 10, 31), isoNap(y, 11, 1)]; }],
+    ['Karácsony', function (y) { return [isoNap(y, 12, 23), isoNap(y, 12, 26)]; }],
+    ['Szilveszter', function (y) { return [isoNap(y, 12, 30), isoNap(y, 12, 31)]; }],
+    ['Valentin-nap', function (y) { return [isoNap(y, 2, 13), isoNap(y, 2, 14)]; }],
+    ['Őszi szünet', null],
+    ['Tavaszi szünet', null],
+  ];
+  /** A legközelebbi, még el nem múlt dátum (ha az idei utolsó éjszakája elmúlt, a jövő évi). */
+  function gyorsDatum(fn) {
+    var y = +allapot.ma.slice(0, 4);
+    var d = fn(y);
+    return d[1] < allapot.ma ? fn(y + 1) : d;
+  }
+
+  function kiemeltDatum(k) {
+    return k.tol === k.ig ? rovidDatum(k.tol) + ' éjszakája' : rovidDatum(k.tol) + ' és ' + rovidDatum(k.ig) + ' közötti éjszakák';
+  }
+  function kiemeltArSzoveg(k, max) {
+    var t = [];
+    for (var i = 0; i < max; i++) t.push((i + 1) + ' fő: ' + (k.ar[i] == null ? 'nincs ár' : ft(k.ar[i])));
+    return t.join(', ');
+  }
+
+  /** Új (k nélkül) vagy módosított kiemelt időszak űrlapja. Az árat a rendszer nem tölti ki, azt ők adják meg. */
+  function kiemeltUrlap(k, megse) {
+    var max = allapot.beallitasok.maxVendeg;
+    var ar = [];
+    for (var i = 0; i < max; i++) {
+      ar.push(h('label', null, (i + 1) + ' fő',
+        h('input', { type: 'number', name: 'ka' + i, min: 0, step: 500, inputmode: 'numeric', required: true, value: k && k.ar[i] != null ? k.ar[i] : '' })));
+    }
+    var nev = h('input', { name: 'nev', maxlength: 60, required: true, value: k ? k.nev : '', placeholder: 'például Karácsony' });
+    var tol = h('input', { type: 'date', name: 'tol', required: true, value: k ? k.tol : '' });
+    var ig = h('input', { type: 'date', name: 'ig', required: true, value: k ? k.ig : '' });
+    var gyors = k ? null : h('div', { class: 'gyors' },
+      h('p', { class: 'halk kicsi' }, 'Gyors kitöltés: a nevet és a következő esedékes dátumot írja be (az iskolai szüneteknél a dátumot nektek kell megadni). Az árat mindig ti adjátok meg.'),
+      h('div', { class: 'gombsor' }, GYORS.map(function (g) {
+        return h('button', { type: 'button', class: 'masodlagos kis', onclick: function () {
+          nev.value = g[0];
+          var d = g[1] ? gyorsDatum(g[1]) : ['', ''];
+          tol.value = d[0];
+          ig.value = d[1];
+          (g[1] ? urlap.querySelector('input[name=ka0]') : tol).focus();
+        } }, g[0]);
+      })));
+    var hiba = h('p', { class: 'mezo-hiba', role: 'alert', hidden: true });
+    var urlap = h('form', { class: 'urlap' },
+      gyors,
+      h('label', null, 'Név', nev),
+      h('div', { class: 'ket-oszlop' },
+        h('label', null, 'Első éjszaka', h('small', null, 'az érkezés napja'), tol),
+        h('label', null, 'Utolsó éjszaka', h('small', null, 'a távozás előtti nap'), ig)),
+      h('fieldset', { class: 'arak-fo' }, h('legend', null, 'Ár éjszakánként (Ft)'), h('div', { class: 'arracs' }, ar)),
+      hiba,
+      mezo('Legkevesebb éjszaka', { type: 'number', name: 'minEj', min: 1, max: 30, inputmode: 'numeric', value: k && k.minEj != null ? k.minEj : '' },
+        'nem kötelező; ha ebbe az időszakba esik a foglalás, legalább ennyi éjszakás legyen'),
+      h('div', { class: 'gombsor' }, h('button', { type: 'submit' }, k ? 'Módosítás mentése' : 'Kiemelt időszak mentése'),
+        megse ? h('button', { type: 'button', class: 'masodlagos', onclick: megse }, 'Mégse') : null));
+    urlap.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var gomb = urlap.querySelector('button[type=submit]');
+      var szoveg = gomb.textContent;
+      gomb.disabled = true;
+      hiba.hidden = true;
+      var d = urlapAdat(urlap);
+      d.ar = [];
+      for (var i = 0; i < max; i++) { d.ar.push(d['ka' + i] === '' ? null : Number(d['ka' + i])); delete d['ka' + i]; }
+      hivas(k ? 'PUT' : 'POST', k ? 'kiemelt/' + k.id : 'kiemelt', d)
+        .then(function () { uzen(k ? 'A kiemelt időszakot módosítottuk.' : 'A kiemelt időszakot mentettük, a weboldalon azonnal érvényes.'); return betolt(); })
+        .catch(function (e) {
+          gomb.disabled = false;
+          gomb.textContent = szoveg;
+          if (e.mezo === 'ar' || e.status === 409) { hiba.textContent = e.message; hiba.hidden = false; hiba.scrollIntoView({ block: 'center' }); }
+          else urlapHiba(urlap, e);
+        });
+    });
+    return urlap;
+  }
+
+  function kiemeltKartya(k, mult) {
+    var kartya = h('li', { class: 'kartya' + (mult ? ' elmult' : '') });
+    function rajz() {
+      var mod = h('button', { type: 'button', class: 'masodlagos' }, 'Módosítás');
+      var torol = h('button', { type: 'button', class: 'nem' }, 'Törlés');
+      mod.addEventListener('click', function () {
+        kartya.replaceChildren(h('h3', null, k.nev + ' módosítása'), kiemeltUrlap(k, rajz));
+      });
+      torol.addEventListener('click', function (ev) {
+        if (!confirm('Biztosan törlöd ezt a kiemelt időszakot: ' + k.nev + '? Az érintett éjszakák a normál árat kapják.')) return;
+        muvelet(torol, function () { return hivas('DELETE', 'kiemelt/' + k.id); }, 'A kiemelt időszakot töröltük.')(ev);
+      });
+      kartya.replaceChildren(
+        h('div', { class: 'kartya-fej' }, h('h3', null, k.nev), mult ? h('span', { class: 'cimke kezi' }, 'Elmúlt') : null),
+        h('p', { class: 'idoszak' }, kiemeltDatum(k)),
+        adatlista([
+          ['Ár éjszakánként', kiemeltArSzoveg(k, allapot.beallitasok.maxVendeg)],
+          ['Legkevesebb éjszaka', k.minEj != null ? k.minEj + ' éjszaka' : 'nincs megkötés'],
+        ]),
+        h('div', { class: 'gombsor' }, mod, torol));
+    }
+    rajz();
+    return kartya;
+  }
+
+  function kiemeltSzakasz() {
+    var lista = allapot.kiemelt || [];
+    var elotte = lista.filter(function (k) { return k.ig >= allapot.ma; });
+    var elmult = lista.filter(function (k) { return k.ig < allapot.ma; }).reverse();
+    return h('section', { class: 'szakasz', id: 'kiemelt' },
+      h('h2', null, 'Kiemelt időszakok'),
+      h('p', { class: 'halk kicsi' }, 'Ünnepek, szünetek saját árral. Az időszakba eső éjszakákra ez az ár érvényes a hétköznapi és a hétvégi ár helyett; a gyerekár és az előleg ugyanúgy számolódik. Két időszak nem fedheti egymást.'),
+      h('details', { class: 'panel' }, h('summary', null, 'Új kiemelt időszak'), h('div', { class: 'belso' }, kiemeltUrlap(null, null))),
+      elotte.length ? h('ul', { class: 'lista' }, elotte.map(function (k) { return kiemeltKartya(k, false); }))
+        : h('p', { class: 'ures' }, 'Még nincs kiemelt időszak.'),
+      elmult.length ? h('details', { class: 'panel elmult-panel' }, h('summary', null, 'Elmúlt időszakok (' + elmult.length + ')'),
+        h('div', { class: 'belso' }, h('ul', { class: 'lista' }, elmult.map(function (k) { return kiemeltKartya(k, true); })))) : null);
+  }
+
   function nezetArak() {
     var b = allapot.beallitasok;
     var sorok = [];
@@ -447,7 +581,9 @@
           h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Létszám'), h('th', { scope: 'col' }, 'Hétköznap (Ft)'), h('th', { scope: 'col' }, 'Hétvége (Ft)'))),
           h('tbody', null, sorok))),
         h('p', { class: 'mezo-hiba', id: 'artabla-hiba', role: 'alert', hidden: true }),
-        mezo('Legnagyobb létszám', { type: 'number', name: 'maxVendeg', min: 1, max: LETSZAM_MAX, required: true, inputmode: 'numeric', value: b.maxVendeg }, 'felnőttek és gyerekek együtt; minden létszámig kell hétköznapi és hétvégi ár')),
+        mezo('Legnagyobb létszám', { type: 'number', name: 'maxVendeg', min: 1, max: LETSZAM_MAX, required: true, inputmode: 'numeric', value: b.maxVendeg }, 'felnőttek és gyerekek együtt; minden létszámig kell hétköznapi és hétvégi ár'),
+        h('label', { class: 'jelolo' }, h('input', { type: 'checkbox', name: 'hetvegeEgyutt', checked: b.hetvegeEgyutt !== false }), 'A péntek és a szombat csak együtt foglalható'),
+        h('p', { class: 'halk kicsi' }, 'Bekapcsolva a weboldalon nem lehet csak péntek vagy csak szombat éjszakára foglalni. A saját, kézzel felvett foglalásaitokra nem vonatkozik.')),
       h('section', { class: 'szakasz' }, h('h2', null, 'Gyerekek'),
         h('div', { class: 'ket-oszlop' },
           mezo('Ingyenes eddig a korig', { type: 'number', name: 'gyerekIngyenesKor', min: 0, max: 11, required: true, inputmode: 'numeric', value: b.gyerekIngyenesKor }, 'év, bezárólag'),
@@ -496,6 +632,7 @@
       h('div', { class: 'fejresz' }, h('h1', null, 'Árak és feltételek'),
         h('p', { class: 'halk kicsi' }, 'A weboldal ezekkel az árakkal számol. A napok foglaláskor azonnal foglaltak, a foglalás az előleg beérkezésével végleges.')),
       urlap,
+      kiemeltSzakasz(),
     ];
   }
 

@@ -1,18 +1,19 @@
 // POST /api/ar  { erkezes, tavozas, felnott, gyerekek: [életkor, ...] }
 // A foglalás várható ára a foglalási űrlapnak. Ugyanaz a számoló függvény fut, mint a foglaláskor (arazas.js).
 //
-// Válasz (200): { ejszakak: [{ datum, tipus: 'hetkoznap'|'hetvege', ar }], gyerekFelar, osszesen, eloleg, maradek,
+// Válasz (200): { ejszakak: [{ datum, tipus: 'hetkoznap'|'hetvege'|'kiemelt', ar, idoszak? }], gyerekFelar, osszesen, eloleg, maradek,
 //   elolegSzazalek, elolegHatarido, ervenyes, hiba?, mezo? }
 // Ha az ár nem számolható (például túl sok vendég), ervenyes: false, az összegek 0, és hiba + mezo mondja meg, miért.
-// Ha az ár számolható, de az időszak nem foglalható (múlt, minimum éjszaka, foglalt nap), az ár látszik, ervenyes: false.
+// Ha az ár számolható, de az időszak nem foglalható (múlt, minimum éjszaka, a kiemelt időszak legkevesebb éjszakája, a
+// hétvégi pár, foglalt nap), az ár látszik, ervenyes: false. A kiemelt éjszakánál az `idoszak` az időszak neve.
 
 import { json, metodusok, jsonOlvas, sajatOriginrol, HttpError } from '../_lib/http.js';
 import { sema } from '../_lib/sema.js';
 import { budapestiMa } from '../_lib/datum.js';
 import { idoszakEllenoriz } from '../_lib/keres-ellenorzes.js';
-import { arSzamol, elolegHatarido } from '../_lib/arazas.js';
+import { arSzamol, elolegHatarido, szabalyEllenoriz } from '../_lib/arazas.js';
 import { gyerekekBeolvas } from '../_lib/foglalas.js';
-import { beallitasok, utkozesVizsgal } from '../_lib/tarolo.js';
+import { beallitasok, utkozesVizsgal, kiemeltLista } from '../_lib/tarolo.js';
 
 const NINCS_FEJLEC = { 'Cache-Control': 'no-store' };
 
@@ -32,19 +33,20 @@ export const onRequest = metodusok({
     const d = await jsonOlvas(request);
     const db = env.DB;
     await sema(db);
-    const b = await beallitasok(db);
     const ma = budapestiMa();
+    const [b, kiemelt] = await Promise.all([beallitasok(db), kiemeltLista(db, { igTol: ma })]);
     const erkezes = String(d.erkezes ?? '').trim();
     const tavozas = String(d.tavozas ?? '').trim();
 
     let ar;
     try {
-      ar = arSzamol({ erkezes, tavozas, felnott: d.felnott, gyerekek: gyerekekBeolvas(d) }, b);
+      ar = arSzamol({ erkezes, tavozas, felnott: d.felnott, gyerekek: gyerekekBeolvas(d) }, b, kiemelt);
     } catch (e) {
       return ervenytelen(e);
     }
     try {
       idoszakEllenoriz(erkezes, tavozas, { ma, minEj: b.minEj });
+      szabalyEllenoriz({ erkezes, tavozas }, b, kiemelt);
       await utkozesVizsgal(db, erkezes, tavozas);
     } catch (e) {
       return ervenytelen(e, ar);

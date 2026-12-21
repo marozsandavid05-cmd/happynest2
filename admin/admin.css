@@ -72,6 +72,14 @@ main:focus{outline:none}
 .artabla tbody th{white-space:nowrap;font-family:var(--d);font-weight:400;font-size:18px;padding-right:14px}
 .artabla input{min-width:110px}
 
+/* kiemelt időszakok */
+fieldset.arak-fo{border:0;margin:0;padding:0;min-width:0}
+fieldset.arak-fo legend{padding:0;margin-bottom:8px;font-weight:500;font-size:16px}
+.arracs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.gyors .gombsor{margin-top:8px;gap:8px}
+button.kis{min-height:40px;padding:0 12px;font-size:15px}
+.kartya.elmult{opacity:.72}
+
 /* gombok, űrlap */
 .gombsor{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 button,.gomb{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:3px;border:0;background:var(--ink);color:var(--lap);font:600 16px/1 var(--t);cursor:pointer;text-decoration:none}
