@@ -10,6 +10,15 @@
   var hasG = typeof w.gsap !== 'undefined' && typeof w.ScrollTrigger !== 'undefined';
   if (hasG) gsap.registerPlugin(ScrollTrigger);
 
+  /* A forrásban tiszta címek vannak (haz, foglaltsag#naptar). Fájlból megnyitva .html kell a végükre. */
+  if (location.protocol === 'file:') {
+    d.querySelectorAll('a[href]').forEach(function (a) {
+      var h = a.getAttribute('href'), m = /^([a-z]+)(#.*)?$/.exec(h);
+      if (h === './') a.setAttribute('href', 'index.html');
+      else if (m) a.setAttribute('href', m[1] + '.html' + (m[2] || ''));
+    });
+  }
+
   /* ---------- Lenis ---------- */
   var lenis = null;
   if (!reduce && typeof w.Lenis !== 'undefined') {
@@ -162,7 +171,11 @@
     var h1 = d.querySelector('.hos h1');
     if (h1 && typeof w.SplitText !== 'undefined') {
       (d.fonts ? d.fonts.ready : Promise.resolve()).then(function () {
+        /* a képernyőolvasónak szánt előtag vagy utótag kimarad a sorokra bontásból, különben láthatóvá válna */
+        var rejtett = h1.querySelector('.sr'), teljes = h1.textContent, elol = rejtett && h1.firstElementChild === rejtett && h1.firstChild === rejtett;
+        if (rejtett) rejtett.remove();
         var sp = new SplitText(h1, { type: 'lines', mask: 'lines', linesClass: 'sor' });
+        if (rejtett) { h1[elol ? 'prepend' : 'append'](rejtett); h1.setAttribute('aria-label', teljes); }
         gsap.from(sp.lines, { yPercent: 105, duration: 1.05, ease: 'power3.out', stagger: 0.09, delay: 0.15 });
       });
     }

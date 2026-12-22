@@ -1020,3 +1020,35 @@ main section .par>figure img{width:100%!important}
 .fu-szamla-szam{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--lampa)}
 @media (min-width:861px){.ka-figy{position:sticky;top:calc(var(--nav) + 28px)}}
 .ka-pelda{color:var(--ink)}
+
+/* ---------- főoldal: kérdések, a nap sorrendjében ---------- */
+.p-fo .kerdesek{padding-block:0 var(--tavol)}
+.p-fo .kerdesek>.cim-2{grid-column:2/12;margin-bottom:clamp(44px,7vh,84px)}
+.kd-csoport{grid-column:2/12;display:grid;grid-template-columns:subgrid}
+.kd-csoport+.kd-csoport{margin-top:clamp(48px,7vh,84px)}
+.kd-csoport h3{grid-column:1/4;font:italic 400 clamp(24px,1.9vw,31px)/1.2 var(--d);color:var(--akc)}
+.kd-sorok{grid-column:4/11;display:grid;row-gap:clamp(28px,3.6vh,40px)}
+.kd-sor{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);column-gap:var(--koz);align-items:baseline}
+.kd-sor h4{margin:0;font:400 clamp(22px,1.6vw,27px)/1.25 var(--d);text-wrap:balance}
+.kd-sor p{color:var(--ink2);text-wrap:pretty}
+.kd-tovabb{grid-column:5/12;margin-top:clamp(40px,6vh,64px);color:var(--ink2)}
+@media (max-width:1100px){
+  .kd-csoport h3{grid-column:1/-1;margin-bottom:26px}
+  .kd-sorok{grid-column:1/-1}
+  .kd-tovabb{grid-column:2/12}
+}
+@media (max-width:860px){
+  .p-fo .kerdesek>.cim-2,.kd-csoport,.kd-tovabb{grid-column:1/-1}
+  .kd-sor{grid-template-columns:minmax(0,1fr);row-gap:8px}
+}
+
+/* ---------- 404 ---------- */
+/* a szöveg a fotó alatt, sötét alapon áll, minden szélességen */
+.p-404 .hos{display:grid;grid-template-rows:minmax(0,1fr) auto;padding:var(--nav) 0 clamp(28px,5vh,52px)}
+.p-404 .hos>img{position:static;height:100%;min-height:0;object-position:50% 60%}
+.p-404 .hos .lent{position:static;width:auto;padding:clamp(24px,4vh,40px) var(--szel) 0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--koz);align-items:end}
+.p-404 .hos h1{grid-column:1/8;font-size:clamp(44px,5.4vw,92px);line-height:1.02}
+.p-404 .hos .lent p{grid-column:8/13;margin:0;max-width:20em}
+.p-404 .nincs-ut{grid-column:1/-1}
+@media (max-width:860px){.p-404 .hos h1,.p-404 .hos .lent p{grid-column:1/-1}.p-404 .hos .lent p{margin-top:16px}}
+.p-404 .nincs-ut{display:flex;flex-wrap:wrap;align-items:center;gap:16px 26px;margin-top:28px}

@@ -1,21 +1,15 @@
 {
   "version": 1,
   "include": [
-    "/api/*",
-    "/functions/*",
-    "/tests/*",
-    "/migrations/*",
-    "/workers/*",
-    "/node_modules/*",
-    "/.wrangler/*",
-    "/.git/*",
-    "/ekezet-jelentes.json",
-    "/package.json",
-    "/package-lock.json",
-    "/wrangler.toml",
-    "/.dev.vars",
-    "/.gitignore",
-    "/README-FOGLALO.md"
+    "/*"
   ],
-  "exclude": []
+  "exclude": [
+    "/admin",
+    "/admin/*",
+    "/adat/*",
+    "/css/*",
+    "/fonts/*",
+    "/js/*",
+    "/media/*"
+  ]
 }

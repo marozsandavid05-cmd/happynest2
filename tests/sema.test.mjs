@@ -122,7 +122,9 @@ test('az _routes.json minden belső utat a Functions alá küld, a statikus mapp
   };
   const funkcio = (ut) => include.some((m) => illik(m, ut)) && !exclude.some((m) => illik(m, ut));
   for (const ut of BELSO_UTAK) assert.ok(funkcio(ut), `${ut} nincs az _routes.json include-listáján`);
-  for (const ut of ['/', '/foglaltsag.html', '/css/hn.css', '/js/hn.js', '/media/x.jpg', '/admin/admin.js']) assert.ok(!funkcio(ut), ut);
+  // az oldalak is a kapun mennek át (www → apex, HSTS, noindex a pages.dev címen)
+  for (const ut of ['/', '/foglaltsag', '/foglaltsag.html', '/robots.txt', '/nincs-ilyen']) assert.ok(funkcio(ut), ut);
+  for (const ut of ['/css/hn.css', '/js/hn.js', '/media/x.jpg', '/fonts/x.woff2', '/admin', '/admin/', '/admin/admin.js']) assert.ok(!funkcio(ut), ut);
   assert.ok(funkcio('/api/naptar'));
 });
 
